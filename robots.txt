@@ -1,5 +1,6 @@
 User-agent: *
 Allow: /
 Disallow: /agendar/
+Disallow: /votar/
 
 Sitemap: https://centroopticosantafe.com/sitemap.xml

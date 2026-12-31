@@ -9,3 +9,7 @@ assets/catalogo-demo/
 
 # Bocetos y archivos de trabajo del diseño (no son parte del sitio)
 .impeccable/
+
+# Dependencias y estado local de Netlify (funciones de la votación)
+node_modules/
+.netlify/

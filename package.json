@@ -1,0 +1,9 @@
+{
+  "name": "cosf-web",
+  "private": true,
+  "type": "module",
+  "description": "Sitio de Centro Óptico Santa Fe. Las dependencias son solo para las funciones de Netlify (netlify/functions).",
+  "dependencies": {
+    "@netlify/blobs": "^10.7.13"
+  }
+}

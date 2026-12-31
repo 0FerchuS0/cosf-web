@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>¿Cuál me queda mejor? Votá | Centro Óptico Santa Fe</title>
+  <meta name="description" content="Ayudá a elegir los lentes: mirá las fotos con cada armazón y votá con un toque." />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="referrer" content="no-referrer" />
+  <meta property="og:title" content="¿Cuál me queda mejor? Ayudame a elegir mis lentes" />
+  <meta property="og:description" content="Mirá las fotos con cada armazón y votá con un toque. Centro Óptico Santa Fe, Ciudad del Este." />
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="es_PY" />
+  <meta property="og:site_name" content="Centro Óptico Santa Fe" />
+  <meta property="og:image" content="https://centroopticosantafe.com/assets/og-image.jpg" />
+  <meta name="theme-color" content="#1B4F9C" />
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+  <style>
+    :root {
+      --blue: #1B4F9C; --blue-dark: #143d7a; --blue-light: #e8f0fb; --red: #C0392B;
+      --green-wa: #0F7F44; --green-wa-dark: #0B6A38;
+      --gray-50: #f8fafc; --gray-100: #f1f5f9; --gray-200: #e2e8f0; --gray-600: #475569; --gray-800: #1e293b;
+      --radius: 14px;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--gray-800); background: var(--gray-50); line-height: 1.5; font-size: 17px; }
+    img { max-width: 100%; display: block; }
+    a { color: var(--blue); }
+    .top { background: #fff; border-bottom: 1px solid var(--gray-200); padding: .6rem 1rem; display: flex; justify-content: center; }
+    .top img { height: 40px; width: auto; }
+    main { max-width: 560px; margin: 0 auto; padding: 1.25rem 1rem 3rem; }
+    h1 { font-size: 1.55rem; line-height: 1.2; color: var(--blue-dark); margin-bottom: .4rem; }
+    h2 { font-size: 1.15rem; color: var(--blue-dark); }
+    .sub { color: var(--gray-600); margin-bottom: 1.1rem; }
+    .card { background: #fff; border: 1px solid var(--gray-200); border-radius: var(--radius); padding: 1rem; margin-bottom: 1rem; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+    .tip { background: var(--blue-light); border-radius: var(--radius); padding: .85rem 1rem; font-size: .95rem; margin-bottom: 1rem; }
+    .tip strong { color: var(--blue-dark); }
+    label.campo { display: block; font-weight: 600; margin-bottom: .35rem; }
+    input[type=text] { width: 100%; font-size: 1.05rem; padding: .75rem .85rem; border: 1px solid #cbd5e1; border-radius: 10px; }
+    .btn { display: flex; align-items: center; justify-content: center; gap: .5rem; width: 100%; min-height: 52px; padding: .8rem 1rem; border: 0; border-radius: 12px; font-size: 1.05rem; font-weight: 700; cursor: pointer; text-decoration: none; font-family: inherit; }
+    .btn + .btn { margin-top: .6rem; }
+    .btn-azul { background: var(--blue); color: #fff; }
+    .btn-azul:active { background: var(--blue-dark); }
+    .btn-wa { background: var(--green-wa); color: #fff; }
+    .btn-wa:active { background: var(--green-wa-dark); }
+    .btn-borde { background: #fff; color: var(--blue); border: 2px solid var(--blue); }
+    .btn-texto { background: none; color: var(--gray-600); font-weight: 600; min-height: 44px; text-decoration: underline; }
+    .btn[disabled] { opacity: .5; cursor: not-allowed; }
+    .fila { display: flex; justify-content: space-between; align-items: center; margin-bottom: .75rem; }
+    .quitar { background: none; border: 0; color: var(--red); font-weight: 600; font-size: .95rem; cursor: pointer; padding: .4rem; }
+    .slots { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+    .slot { position: relative; aspect-ratio: 3 / 4; border: 2px dashed #94a3b8; border-radius: 12px; background: var(--gray-100); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: .5rem; font-size: .9rem; color: var(--gray-600); cursor: pointer; overflow: hidden; }
+    .slot.lleno { border-style: solid; border-color: var(--blue); }
+    .slot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    .slot .etq { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(15,23,42,.65); color: #fff; font-size: .8rem; padding: .25rem; }
+    .slot .mas { font-size: 2rem; line-height: 1; color: var(--blue); margin-bottom: .25rem; }
+    .slot input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+    .check { display: flex; gap: .6rem; align-items: flex-start; font-size: .95rem; margin: .5rem 0 1rem; }
+    .check input { width: 22px; height: 22px; flex: 0 0 auto; margin-top: .1rem; }
+    .error { background: #fdecea; color: #8a1f14; border-radius: 10px; padding: .75rem .9rem; margin-bottom: 1rem; font-size: .95rem; }
+    .ok { background: #e7f6ee; color: #0B6A38; border-radius: 10px; padding: .75rem .9rem; margin-bottom: 1rem; font-weight: 600; }
+    .carrusel { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; border-radius: 12px; background: var(--gray-100); scrollbar-width: none; }
+    .carrusel::-webkit-scrollbar { display: none; }
+    .carrusel img { flex: 0 0 100%; width: 100%; aspect-ratio: 3 / 4; object-fit: cover; scroll-snap-align: center; }
+    .puntos { display: flex; justify-content: center; gap: .4rem; margin: .5rem 0; min-height: 10px; }
+    .puntos span { width: 8px; height: 8px; border-radius: 50%; background: #cbd5e1; }
+    .puntos span.on { background: var(--blue); }
+    .desliza { text-align: center; font-size: .85rem; color: var(--gray-600); }
+    .opcion.elegida { border: 3px solid var(--green-wa); }
+    .opcion.ganadora { border: 3px solid #d4a017; }
+    .barra { height: 12px; background: var(--gray-100); border-radius: 6px; overflow: hidden; margin: .35rem 0 .2rem; }
+    .barra div { height: 100%; background: var(--blue); border-radius: 6px; transition: width .4s ease; }
+    .cuenta { font-size: .95rem; color: var(--gray-600); }
+    .reloj { display: inline-block; background: var(--blue-light); color: var(--blue-dark); font-weight: 700; border-radius: 999px; padding: .3rem .8rem; font-size: .95rem; margin-bottom: 1rem; }
+    .link { word-break: break-all; background: var(--gray-100); border-radius: 10px; padding: .7rem .8rem; font-size: .95rem; margin-bottom: .75rem; }
+    .pie { text-align: center; font-size: .85rem; color: var(--gray-600); margin-top: 1.5rem; }
+    .pie a { font-weight: 600; }
+    .progreso { height: 10px; background: var(--gray-200); border-radius: 5px; overflow: hidden; margin: .75rem 0; }
+    .progreso div { height: 100%; width: 0; background: var(--blue); transition: width .3s; }
+    .oculto { display: none !important; }
+    .centro { text-align: center; }
+    .grande { font-size: 3rem; line-height: 1; margin-bottom: .5rem; }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <a href="/" aria-label="Centro Óptico Santa Fe, inicio">
+      <picture><source srcset="/assets/logo_header.webp" type="image/webp" /><img src="/assets/logo_header.png" alt="Centro Óptico Santa Fe" width="915" height="200" /></picture>
+    </a>
+  </header>
+  <main id="app" aria-live="polite">
+    <p class="centro sub">Cargando…</p>
+  </main>
+  <noscript><main><p>Para votar necesitás activar JavaScript en tu navegador.</p></main></noscript>
+
+  <script>
+  (() => {
+    const WA_COSF = "595973851449";
+    const MAX_OPCIONES = 4;
+    const MIN_OPCIONES = 2;
+    const API = "/api/votaciones";
+    const app = document.getElementById("app");
+    const params = new URLSearchParams(location.search);
+    const hash = new URLSearchParams(location.hash.slice(1));
+    const idVotacion = (params.get("v") || "").toLowerCase();
+    const codigo = hash.get("c") || "";
+
+    const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    const linkVotacion = (id) => `${location.origin}/votar/?v=${id}`;
+    const waLink = (texto, numero = "") => `https://wa.me/${numero}?text=${encodeURIComponent(texto)}`;
+
+    function votanteId() {
+      let v = localStorage.getItem("cosf-votante");
+      if (!/^[a-z0-9]{16,40}$/.test(v || "")) {
+        const letras = "abcdefghijklmnopqrstuvwxyz0123456789";
+        v = Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => letras[b % 36]).join("");
+        localStorage.setItem("cosf-votante", v);
+      }
+      return v;
+    }
+    const claveToken = (id) => `cosf-votacion-token-${id}`;
+
+    async function api(ruta, opciones = {}) {
+      const r = await fetch(API + ruta, opciones);
+      let datos = {};
+      try { datos = await r.json(); } catch {}
+      if (!r.ok) throw new Error(datos.error || "No pudimos conectar. Revisá tu internet y probá de nuevo.");
+      return datos;
+    }
+
+    const pie = () => `
+      <div class="card centro">
+        <h2>¿Vos también necesitás lentes?</h2>
+        <p class="sub" style="margin:.4rem 0 .9rem">Mirá los armazones que tenemos en el local.</p>
+        <a class="btn btn-borde" href="/catalogo/">Ver el catálogo de COSF</a>
+        <a class="btn btn-wa" href="${waLink("Hola COSF, vi una votación de armazones y quiero consultar.", WA_COSF)}" target="_blank" rel="noopener">Escribir a COSF por WhatsApp</a>
+      </div>
+      <p class="pie">Centro Óptico Santa Fe · Blas Garay 1149 c/ Avda. San José, Ciudad del Este<br>
+      Las fotos de cada votación se borran solas a los 30 días.</p>`;
+
+    // ---------- Sin votación ni código ----------
+    function vistaInicio() {
+      app.innerHTML = `
+        <h1>¿Cuál me queda mejor?</h1>
+        <p class="sub">Probate armazones en Centro Óptico Santa Fe, sacate una foto con cada uno y dejá que tu familia y amigos voten por WhatsApp.</p>
+        <div class="tip"><strong>¿Cómo empiezo?</strong> Escaneá el código QR del mostrador de COSF. Ese código abre la página para armar tu votación.</div>
+        ${pie()}`;
+    }
+
+    // ---------- Crear votación ----------
+    function vistaCrear() {
+      const estado = { opciones: [[null, null], [null, null]] };
+
+      function dibujar(mensaje = "") {
+        const puedeAgregar = estado.opciones.length < MAX_OPCIONES;
+        app.innerHTML = `
+          <h1>Armá tu votación</h1>
+          <p class="sub">Hasta ${MAX_OPCIONES} armazones, con 1 o 2 fotos cada uno. Después compartís el link en tus grupos y votan con un toque.</p>
+          <div class="tip"><strong>Sin lentes ves borroso.</strong> Pedile la foto a alguien del local o a quien te acompaña. Si te sacás una selfie, usá el temporizador de la cámara y revisala después con tus lentes puestos.</div>
+          ${mensaje ? `<div class="error">${esc(mensaje)}</div>` : ""}
+          <div class="card">
+            <label class="campo" for="nombre">Tu nombre (opcional)</label>
+            <input type="text" id="nombre" maxlength="30" autocomplete="given-name" placeholder="Ej.: Ana" value="${esc(estado.nombre || "")}" />
+            <p class="cuenta" style="margin-top:.35rem">Así tus contactos saben a quién ayudan a elegir.</p>
+          </div>
+          ${estado.opciones.map((fotos, i) => `
+            <div class="card">
+              <div class="fila">
+                <h2>Armazón ${i + 1}</h2>
+                ${estado.opciones.length > MIN_OPCIONES ? `<button class="quitar" data-quitar="${i}">Quitar</button>` : ""}
+              </div>
+              <div class="slots">
+                ${[0, 1].map((n) => `
+                  <label class="slot ${fotos[n] ? "lleno" : ""}">
+                    <input type="file" accept="image/*" data-op="${i}" data-n="${n}" />
+                    ${fotos[n]
+                      ? `<img src="${fotos[n].url}" alt="Foto ${n + 1} del armazón ${i + 1}" /><span class="etq">Tocá para cambiar</span>`
+                      : `<span class="mas">+</span><span>${n === 0 ? "Foto de frente" : "Foto de perfil<br>(opcional)"}</span>`}
+                  </label>`).join("")}
+              </div>
+            </div>`).join("")}
+          ${puedeAgregar ? `<button class="btn btn-borde" id="agregar">+ Agregar otro armazón</button>` : ""}
+          <label class="check" style="margin-top:1rem">
+            <input type="checkbox" id="permiso" ${estado.permiso ? "checked" : ""} />
+            <span>Acepto que estas fotos las vea quien tenga el link y que se borren solas a los 30 días.</span>
+          </label>
+          <button class="btn btn-azul" id="crear">Crear votación</button>
+          <p class="pie">Centro Óptico Santa Fe · Ciudad del Este</p>`;
+
+        app.querySelector("#nombre").addEventListener("input", (e) => { estado.nombre = e.target.value; });
+        app.querySelector("#permiso").addEventListener("change", (e) => { estado.permiso = e.target.checked; });
+        app.querySelectorAll("input[type=file]").forEach((inp) => inp.addEventListener("change", async () => {
+          const archivo = inp.files && inp.files[0];
+          if (!archivo) return;
+          try {
+            const blob = await achicarFoto(archivo);
+            const op = Number(inp.dataset.op), n = Number(inp.dataset.n);
+            if (estado.opciones[op][n]) URL.revokeObjectURL(estado.opciones[op][n].url);
+            estado.opciones[op][n] = { blob, url: URL.createObjectURL(blob) };
+            dibujar();
+          } catch (e) {
+            dibujar("No pudimos leer esa foto. Probá sacarla de nuevo.");
+          }
+        }));
+        app.querySelectorAll("[data-quitar]").forEach((b) => b.addEventListener("click", () => {
+          estado.opciones.splice(Number(b.dataset.quitar), 1);
+          dibujar();
+        }));
+        const agregar = app.querySelector("#agregar");
+        if (agregar) agregar.addEventListener("click", () => { estado.opciones.push([null, null]); dibujar(); });
+        app.querySelector("#crear").addEventListener("click", () => enviar());
+      }
+
+      async function enviar() {
+        // Una foto de perfil sin foto de frente pasa a ser la de frente.
+        const opciones = estado.opciones.map((f) => f.filter(Boolean));
+        if (opciones.some((f) => f.length === 0)) return dibujar("Cada armazón necesita al menos una foto.");
+        if (!estado.permiso) return dibujar("Para seguir, marcá la casilla de permiso de las fotos.");
+        const total = opciones.reduce((s, f) => s + f.length, 0);
+        app.innerHTML = `
+          <h1>Subiendo tus fotos…</h1>
+          <p class="sub">No cierres esta página.</p>
+          <div class="progreso"><div id="barra"></div></div>
+          <p class="cuenta centro" id="texto">0 de ${total}</p>`;
+        const barra = app.querySelector("#barra"), texto = app.querySelector("#texto");
+        try {
+          const { id, token } = await api("", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ codigo, nombre: estado.nombre || "", opciones: opciones.map((f) => f.length) }),
+          });
+          localStorage.setItem(claveToken(id), token);
+          let hechas = 0;
+          for (let op = 0; op < opciones.length; op++) {
+            for (let n = 0; n < opciones[op].length; n++) {
+              await api(`/${id}/fotos/${op}/${n}`, { method: "PUT", headers: { "content-type": "image/jpeg", "x-token": token }, body: opciones[op][n].blob });
+              hechas++;
+              barra.style.width = `${Math.round((hechas / total) * 100)}%`;
+              texto.textContent = `${hechas} de ${total}`;
+            }
+          }
+          await api(`/${id}/publicar`, { method: "POST", headers: { "x-token": token } });
+          history.replaceState(null, "", `/votar/?v=${id}`);
+          cargarVotacion(id, true);
+        } catch (e) {
+          dibujar(e.message);
+        }
+      }
+
+      dibujar();
+    }
+
+    async function achicarFoto(archivo, lado = 1280) {
+      const url = URL.createObjectURL(archivo);
+      try {
+        const img = await new Promise((ok, mal) => { const i = new Image(); i.onload = () => ok(i); i.onerror = mal; i.src = url; });
+        const escala = Math.min(1, lado / Math.max(img.naturalWidth, img.naturalHeight));
+        const lienzo = document.createElement("canvas");
+        lienzo.width = Math.round(img.naturalWidth * escala);
+        lienzo.height = Math.round(img.naturalHeight * escala);
+        lienzo.getContext("2d").drawImage(img, 0, 0, lienzo.width, lienzo.height);
+        for (const calidad of [0.82, 0.7, 0.55]) {
+          const blob = await new Promise((ok) => lienzo.toBlob(ok, "image/jpeg", calidad));
+          if (blob && blob.size <= 1_400_000) return blob;
+        }
+        throw new Error("muy pesada");
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    }
+
+    // ---------- Ver y votar ----------
+    let reloj = null;
+
+    async function cargarVotacion(id, recienCreada = false) {
+      if (!/^[a-z0-9]{10}$/.test(id)) return vistaError("Este link de votación no es válido.");
+      const token = localStorage.getItem(claveToken(id)) || "";
+      try {
+        const datos = await api(`/${id}?votante=${votanteId()}`, { headers: token ? { "x-token": token } : {} });
+        datos.desfase = datos.ahora - Date.now();
+        vistaVotacion(datos, token, recienCreada);
+      } catch (e) {
+        vistaError(e.message);
+      }
+    }
+
+    function vistaError(mensaje) {
+      app.innerHTML = `<h1>Ups</h1><div class="error">${esc(mensaje)}</div>${pie()}`;
+    }
+
+    function tiempoRestante(d) {
+      const ms = d.cierra - (Date.now() + d.desfase);
+      if (ms <= 0) return null;
+      const h = Math.floor(ms / 3600000), m = Math.floor((ms % 3600000) / 60000);
+      return h > 0 ? `${h} h ${m} min` : `${Math.max(m, 1)} min`;
+    }
+
+    function fotos(d, op) {
+      const n = d.opciones[op].fotos;
+      return `
+        <div class="carrusel" data-carrusel="${op}">
+          ${Array.from({ length: n }, (_, i) => `<img src="${API}/${d.id}/fotos/${op}/${i}" alt="Armazón ${op + 1}, foto ${i + 1}" loading="lazy" />`).join("")}
+        </div>
+        ${n > 1 ? `<div class="puntos" data-puntos="${op}">${Array.from({ length: n }, (_, i) => `<span class="${i === 0 ? "on" : ""}"></span>`).join("")}</div><p class="desliza">Deslizá para ver la otra foto</p>` : ""}`;
+    }
+
+    function ganadores(votos) {
+      const max = Math.max(...votos);
+      return max === 0 ? [] : votos.map((v, i) => (v === max ? i : -1)).filter((i) => i >= 0);
+    }
+
+    function vistaVotacion(d, token, recienCreada) {
+      clearInterval(reloj);
+      const nombre = d.nombre ? esc(d.nombre) : "";
+      const link = linkVotacion(d.id);
+      const total = d.votos ? d.votos.reduce((a, b) => a + b, 0) : 0;
+      const gana = d.votos ? ganadores(d.votos) : [];
+      const quedan = d.estado === "abierta" ? tiempoRestante(d) : null;
+
+      if (d.estado === "borrador") {
+        app.innerHTML = `<h1>Esta votación todavía se está armando</h1><p class="sub">Volvé a abrir el link en unos minutos.</p>${pie()}`;
+        return;
+      }
+
+      const textoCompartir = `${d.nombre ? `Soy ${d.nombre}. ` : ""}Estoy eligiendo lentes en Centro Óptico Santa Fe y no me decido 🤓 ¿Cuál me queda mejor? Votá con un toque: ${link}`;
+
+      const bloqueCreador = d.esCreador ? `
+        <div class="card">
+          ${recienCreada ? `<div class="ok">¡Listo! Tu votación está abierta por 24 horas.</div>` : ""}
+          <h2>Compartí tu votación</h2>
+          <p class="cuenta" style="margin:.3rem 0 .6rem">Mandá el link a tus grupos de WhatsApp. Guardá también este link para ver el resultado.</p>
+          <div class="link">${esc(link)}</div>
+          <a class="btn btn-wa" href="${waLink(textoCompartir)}" target="_blank" rel="noopener">Compartir por WhatsApp</a>
+          <button class="btn btn-borde" id="copiar">Copiar link</button>
+          ${navigator.share ? `<button class="btn btn-borde" id="compartir">Compartir en otra app</button>` : ""}
+        </div>` : "";
+
+      let cabecera;
+      if (d.estado === "cerrada") {
+        const titulo = gana.length === 0 ? "La votación cerró sin votos" : gana.length === 1 ? `¡Ganó el armazón ${gana[0] + 1}!` : `Empate entre los armazones ${gana.map((g) => g + 1).join(" y ")}`;
+        cabecera = total === 0
+          ? `<div class="centro"><h1>${titulo}</h1><p class="sub">Nadie llegó a votar en las 24 horas.</p></div>`
+          : `<div class="centro"><div class="grande" aria-hidden="true">🏆</div><h1>${titulo}</h1><p class="sub">${nombre ? `Así votaron por ${nombre}. ` : ""}${total} ${total === 1 ? "voto" : "votos"} en total.</p></div>`;
+      } else {
+        cabecera = `
+          <h1>${nombre ? `Ayudá a ${nombre} a elegir sus lentes` : "¿Cuál le queda mejor?"}</h1>
+          <p class="sub">Mirá las fotos y tocá el botón del armazón que más te guste.</p>
+          ${quedan ? `<span class="reloj" id="reloj">Cierra en ${quedan}</span>` : ""}`;
+      }
+
+      const mostrarResultados = Boolean(d.votos);
+      const tarjetas = d.opciones.map((_, op) => {
+        const votos = d.votos ? d.votos[op] : 0;
+        const pct = total ? Math.round((votos / total) * 100) : 0;
+        const clases = ["card", "opcion"];
+        if (d.miVoto === op && d.estado === "abierta") clases.push("elegida");
+        if (d.estado === "cerrada" && gana.includes(op)) clases.push("ganadora");
+        return `
+          <div class="${clases.join(" ")}">
+            <div class="fila"><h2>Armazón ${op + 1}</h2>${d.miVoto === op ? `<span class="cuenta">✔ Tu voto</span>` : ""}</div>
+            ${fotos(d, op)}
+            ${mostrarResultados ? `<div class="barra"><div style="width:${pct}%"></div></div><p class="cuenta">${votos} ${votos === 1 ? "voto" : "votos"} · ${pct}%</p>` : ""}
+            ${d.estado === "abierta" ? `<button class="btn ${d.miVoto === op ? "btn-borde" : "btn-azul"}" style="margin-top:.75rem" data-votar="${op}" ${d.miVoto === op ? "disabled" : ""}>${d.miVoto === op ? "Votaste este" : d.miVoto === null ? "Este le queda mejor" : "Cambiar mi voto a este"}</button>` : ""}
+          </div>`;
+      }).join("");
+
+      const perdedores = d.opciones.map((_, i) => i).filter((i) => !gana.includes(i));
+      const bloqueSolar = d.estado === "cerrada" && d.esCreador && gana.length >= 1 && perdedores.length > 0 ? `
+        <div class="card">
+          <h2>¿Y el otro armazón?</h2>
+          <p style="margin:.4rem 0 .9rem">Podés llevarlo como lente de sol. En COSF medimos en el local que el cristal tenga filtro UV400.</p>
+          <a class="btn btn-wa" href="${waLink(`Hola COSF, terminó mi votación (${link}). Ganó el armazón ${gana.map((g) => g + 1).join(" y ")}. Quiero hacerlo y consultar por el otro como lente de sol.`, WA_COSF)}" target="_blank" rel="noopener">Avisar a COSF el resultado</a>
+        </div>` : "";
+
+      const bloqueCompartirResultado = d.estado === "cerrada" && d.esCreador && gana.length ? `
+        <a class="btn btn-borde" href="${waLink(`¡Gracias por votar! Ganó el armazón ${gana.map((g) => g + 1).join(" y ")} 🎉 Mirá el resultado: ${link}`)}" target="_blank" rel="noopener" style="margin-bottom:1rem">Contar el resultado en el grupo</a>` : "";
+
+      const avisoVoto = d.miVoto !== null && d.estado === "abierta" && !d.esCreador
+        ? `<div class="ok">¡Gracias por votar! Podés cambiar tu voto hasta que cierre.</div>` : "";
+
+      app.innerHTML = `
+        ${cabecera}
+        ${d.estado === "abierta" ? bloqueCreador : ""}
+        ${avisoVoto}
+        <div id="msg"></div>
+        ${tarjetas}
+        ${bloqueSolar}
+        ${bloqueCompartirResultado}
+        ${d.esCreador ? `<button class="btn btn-texto" id="borrar">Borrar esta votación y sus fotos</button>` : ""}
+        ${pie()}`;
+
+      app.querySelectorAll("[data-carrusel]").forEach((c) => {
+        const puntos = app.querySelector(`[data-puntos="${c.dataset.carrusel}"]`);
+        if (!puntos) return;
+        c.addEventListener("scroll", () => {
+          const i = Math.round(c.scrollLeft / c.clientWidth);
+          puntos.querySelectorAll("span").forEach((s, j) => s.classList.toggle("on", i === j));
+        }, { passive: true });
+      });
+
+      app.querySelectorAll("[data-votar]").forEach((b) => b.addEventListener("click", async () => {
+        app.querySelectorAll("[data-votar]").forEach((x) => (x.disabled = true));
+        try {
+          await api(`/${d.id}/voto`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ votante: votanteId(), opcion: Number(b.dataset.votar) }) });
+          await cargarVotacion(d.id);
+        } catch (e) {
+          app.querySelector("#msg").innerHTML = `<div class="error">${esc(e.message)}</div>`;
+          app.querySelectorAll("[data-votar]").forEach((x) => (x.disabled = false));
+        }
+      }));
+
+      const copiar = app.querySelector("#copiar");
+      if (copiar) copiar.addEventListener("click", async () => {
+        try { await navigator.clipboard.writeText(link); copiar.textContent = "¡Link copiado!"; }
+        catch { copiar.textContent = "Mantené apretado el link de arriba para copiarlo"; }
+      });
+      const compartir = app.querySelector("#compartir");
+      if (compartir) compartir.addEventListener("click", () => navigator.share({ title: "¿Cuál me queda mejor?", text: textoCompartir }).catch(() => {}));
+
+      const borrar = app.querySelector("#borrar");
+      if (borrar) borrar.addEventListener("click", async () => {
+        if (borrar.dataset.seguro !== "1") { borrar.dataset.seguro = "1"; borrar.textContent = "Tocá otra vez para borrar todo (no se puede deshacer)"; return; }
+        try {
+          await api(`/${d.id}`, { method: "DELETE", headers: { "x-token": token } });
+          localStorage.removeItem(claveToken(d.id));
+          app.innerHTML = `<h1>Votación borrada</h1><p class="sub">Borramos la votación y todas sus fotos.</p>${pie()}`;
+        } catch (e) {
+          app.querySelector("#msg").innerHTML = `<div class="error">${esc(e.message)}</div>`;
+        }
+      });
+
+      if (d.estado === "abierta") {
+        reloj = setInterval(() => {
+          const r = tiempoRestante(d);
+          const el = document.getElementById("reloj");
+          if (!r) { clearInterval(reloj); cargarVotacion(d.id); return; }
+          if (el) el.textContent = `Cierra en ${r}`;
+        }, 30000);
+      }
+    }
+
+    // ---------- Arranque ----------
+    if (idVotacion) cargarVotacion(idVotacion);
+    else if (codigo) vistaCrear();
+    else vistaInicio();
+  })();
+  </script>
+</body>
+</html>

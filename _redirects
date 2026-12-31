@@ -2,3 +2,9 @@
 
 # Herramientas internas: no se sirven al publico
 /herramientas/*  /index.html  404!
+
+# Archivos de las funciones y su configuración: no se sirven al público
+/netlify/*  /index.html  404!
+/package.json  /index.html  404!
+/package-lock.json  /index.html  404!
+/netlify.toml  /index.html  404!

@@ -1,0 +1,8 @@
+# Sitio estático sin paso de construcción. Netlify publica la raíz del repo
+# y arma las funciones de la carpeta netlify/functions (votación de armazones).
+[build]
+  publish = "."
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
