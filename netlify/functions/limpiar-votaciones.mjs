@@ -1,6 +1,6 @@
-// Borra cada día las votaciones de más de 30 días y los borradores abandonados.
+// Borra cada día las votaciones de más de 30 días, los borradores abandonados
+// y cualquier resto (fotos o votos) de una votación que ya no tiene ficha.
 import { getStore } from "@netlify/blobs";
-import { borrarVotacion } from "./votaciones.mjs";
 
 const DIA = 24 * 60 * 60 * 1000;
 
@@ -8,18 +8,30 @@ export default async () => {
   // Las funciones programadas solo corren en producción.
   const store = getStore("votaciones", { consistency: "strong" });
   const ahora = Date.now();
-  let borradas = 0;
+  const grupos = new Map();
   for await (const pagina of store.list({ prefix: "v/", paginate: true })) {
     for (const { key } of pagina.blobs) {
-      if (!key.endsWith("/meta")) continue;
-      const meta = await store.get(key, { type: "json" });
-      if (!meta) continue;
-      const vieja = ahora - meta.creada > 30 * DIA;
-      const abandonada = !meta.publicada && ahora - meta.creada > 2 * DIA;
-      if (vieja || abandonada) {
-        await borrarVotacion(store, meta.id);
-        borradas++;
-      }
+      const id = key.split("/")[1];
+      if (!grupos.has(id)) grupos.set(id, []);
+      grupos.get(id).push(key);
+    }
+  }
+  let borradas = 0;
+  for (const [id, claves] of grupos) {
+    const meta = claves.includes(`v/${id}/meta`) ? await store.get(`v/${id}/meta`, { type: "json" }) : null;
+    const vieja = meta && ahora - meta.creada > 30 * DIA;
+    const abandonada = meta && !meta.publicada && ahora - meta.creada > 2 * DIA;
+    if (!meta || vieja || abandonada) {
+      // La ficha va última, así una votación a medio borrar se termina de borrar mañana.
+      claves.sort((a, b) => (a.endsWith("/meta") ? 1 : b.endsWith("/meta") ? -1 : 0));
+      for (const key of claves) await store.delete(key);
+      borradas++;
+    }
+  }
+  // Contadores diarios de más de 2 días.
+  for await (const pagina of store.list({ prefix: "limite/", paginate: true })) {
+    for (const { key } of pagina.blobs) {
+      if (ahora - Date.parse(key.slice(7)) > 2 * DIA) await store.delete(key);
     }
   }
   console.log(`limpiar-votaciones: ${borradas} borradas`);

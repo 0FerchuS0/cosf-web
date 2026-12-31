@@ -106,6 +106,12 @@
     const hash = new URLSearchParams(location.hash.slice(1));
     const idVotacion = (params.get("v") || "").toLowerCase();
     const codigo = hash.get("c") || "";
+    const claveToken = (id) => `cosf-votacion-token-${id}`;
+    // Link de creador: /votar/?v=ID#t=TOKEN guarda el token en este navegador y limpia la dirección.
+    if (idVotacion && /^[a-z0-9]{32}$/.test(hash.get("t") || "")) {
+      localStorage.setItem(claveToken(idVotacion), hash.get("t"));
+      history.replaceState(null, "", `/votar/?v=${idVotacion}`);
+    }
 
     const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
     const linkVotacion = (id) => `${location.origin}/votar/?v=${id}`;
@@ -120,8 +126,6 @@
       }
       return v;
     }
-    const claveToken = (id) => `cosf-votacion-token-${id}`;
-
     async function api(ruta, opciones = {}) {
       const r = await fetch(API + ruta, opciones);
       let datos = {};
@@ -252,22 +256,40 @@
       dibujar();
     }
 
-    async function achicarFoto(archivo, lado = 1280) {
+    async function abrirImagen(archivo) {
+      // Primero se decodifica ya achicada (menos memoria en celulares con cámaras de muchos megapíxeles).
+      if (window.createImageBitmap) {
+        try {
+          const bmp = await createImageBitmap(archivo, { imageOrientation: "from-image", resizeWidth: 1080, resizeQuality: "high" });
+          return { fuente: bmp, ancho: bmp.width, alto: bmp.height };
+        } catch {}
+      }
       const url = URL.createObjectURL(archivo);
       try {
         const img = await new Promise((ok, mal) => { const i = new Image(); i.onload = () => ok(i); i.onerror = mal; i.src = url; });
-        const escala = Math.min(1, lado / Math.max(img.naturalWidth, img.naturalHeight));
+        return { fuente: img, ancho: img.naturalWidth, alto: img.naturalHeight, url };
+      } catch (e) {
+        URL.revokeObjectURL(url);
+        throw e;
+      }
+    }
+
+    async function achicarFoto(archivo, lado = 1440) {
+      const { fuente, ancho, alto, url } = await abrirImagen(archivo);
+      try {
+        const escala = Math.min(1, lado / Math.max(ancho, alto));
         const lienzo = document.createElement("canvas");
-        lienzo.width = Math.round(img.naturalWidth * escala);
-        lienzo.height = Math.round(img.naturalHeight * escala);
-        lienzo.getContext("2d").drawImage(img, 0, 0, lienzo.width, lienzo.height);
+        lienzo.width = Math.round(ancho * escala);
+        lienzo.height = Math.round(alto * escala);
+        lienzo.getContext("2d").drawImage(fuente, 0, 0, lienzo.width, lienzo.height);
         for (const calidad of [0.82, 0.7, 0.55]) {
           const blob = await new Promise((ok) => lienzo.toBlob(ok, "image/jpeg", calidad));
           if (blob && blob.size <= 1_400_000) return blob;
         }
         throw new Error("muy pesada");
       } finally {
-        URL.revokeObjectURL(url);
+        if (url) URL.revokeObjectURL(url);
+        if (fuente.close) fuente.close();
       }
     }
 
@@ -335,6 +357,10 @@
           <a class="btn btn-wa" href="${waLink(textoCompartir)}" target="_blank" rel="noopener">Compartir por WhatsApp</a>
           <button class="btn btn-borde" id="copiar">Copiar link</button>
           ${navigator.share ? `<button class="btn btn-borde" id="compartir">Compartir en otra app</button>` : ""}
+          <h2 style="margin-top:1.1rem">Tu link para ver el resultado</h2>
+          <p class="cuenta" style="margin:.3rem 0 .6rem">Este link es solo para vos: con él ves los votos y podés borrar la votación desde cualquier celular. No lo compartas.</p>
+          <button class="btn btn-borde" id="copiarCreador">Copiar mi link privado</button>
+          <a class="btn btn-borde" href="${waLink(`Mi link privado de la votación de lentes (no compartir): ${link}#t=${token}`)}" target="_blank" rel="noopener">Guardármelo en WhatsApp</a>
         </div>` : "";
 
       let cabecera;
@@ -415,6 +441,11 @@
       if (copiar) copiar.addEventListener("click", async () => {
         try { await navigator.clipboard.writeText(link); copiar.textContent = "¡Link copiado!"; }
         catch { copiar.textContent = "Mantené apretado el link de arriba para copiarlo"; }
+      });
+      const copiarCreador = app.querySelector("#copiarCreador");
+      if (copiarCreador) copiarCreador.addEventListener("click", async () => {
+        try { await navigator.clipboard.writeText(`${link}#t=${token}`); copiarCreador.textContent = "¡Link privado copiado!"; }
+        catch { copiarCreador.textContent = "No se pudo copiar: usá «Guardármelo en WhatsApp»"; }
       });
       const compartir = app.querySelector("#compartir");
       if (compartir) compartir.addEventListener("click", () => navigator.share({ title: "¿Cuál me queda mejor?", text: textoCompartir }).catch(() => {}));

@@ -9,17 +9,20 @@ const MAX_BYTES_FOTO = 1_500_000;
 const DURACION_MS = 24 * 60 * 60 * 1000;
 const ID_RE = /^[a-z0-9]{10}$/;
 const VOTANTE_RE = /^[a-z0-9]{16,40}$/;
+const MAX_CREADAS_POR_DIA = 40;
 
-function tienda() {
-  // Producción usa la tienda global; las vistas previas y la prueba local usan una tienda propia.
-  if (globalThis.Netlify?.context?.deploy?.context === "production") {
-    return getStore("votaciones", { consistency: "strong" });
+const CONTEXTOS_DE_PRUEBA = new Set(["deploy-preview", "branch-deploy", "dev"]);
+
+export function tienda(contexto) {
+  // Las vistas previas y la prueba local usan una tienda propia; cualquier otro caso, la de producción.
+  if (CONTEXTOS_DE_PRUEBA.has(contexto)) {
+    try {
+      return getDeployStore({ name: "votaciones", consistency: "strong" });
+    } catch {
+      return getStore("votaciones-pruebas", { consistency: "strong" });
+    }
   }
-  try {
-    return getDeployStore({ name: "votaciones", consistency: "strong" });
-  } catch {
-    return getStore("votaciones-pruebas", { consistency: "strong" });
-  }
+  return getStore("votaciones", { consistency: "strong" });
 }
 
 function json(datos, status = 200) {
@@ -84,6 +87,11 @@ async function crear(req, store) {
   if (!opciones.every((n) => Number.isInteger(n) && n >= 1 && n <= MAX_FOTOS)) {
     return error(`Cada armazón lleva 1 o ${MAX_FOTOS} fotos.`);
   }
+  // Tope diario de votaciones nuevas, por si el código del QR circula fuera del local.
+  const dia = new Date().toISOString().slice(0, 10);
+  const creadasHoy = Number(await store.get(`limite/${dia}`)) || 0;
+  if (creadasHoy >= MAX_CREADAS_POR_DIA) return error("Por hoy ya no se pueden crear más votaciones. Probá mañana.", 429);
+  await store.set(`limite/${dia}`, String(creadasHoy + 1));
   const nombre = String(datos.nombre || "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 30);
   const id = aleatorio(10);
   const token = aleatorio(32);
@@ -192,10 +200,10 @@ export async function borrarVotacion(store, id) {
   for (const key of claves) await store.delete(key);
 }
 
-export default async (req) => {
+export default async (req, context) => {
   const url = new URL(req.url);
   const partes = url.pathname.replace(/\/+$/, "").split("/").slice(3); // tras /api/votaciones
-  const store = tienda();
+  const store = tienda(context?.deploy?.context);
   try {
     if (partes.length === 0) {
       return req.method === "POST" ? crear(req, store) : error("Método no permitido.", 405);
