@@ -57,23 +57,23 @@ async function cuponDe(store, id, votante, crearSiFalta) {
   const { blobs } = await store.list({ prefix: `v/${id}/cupon/` });
   if (blobs.length >= MAX_CUPONES_POR_VOTACION) return null;
   const b = beneficio();
-  const codigo = await codigoLibre(store);
-  // Reservar el código para este celular; si otro pedido llegó antes, usar el suyo.
-  const reserva = await store.set(clave, codigo, { onlyIfNew: true });
-  if (!reserva.modified) return cuponDe(store, id, votante, false);
   const ahora = Date.now();
-  const cupon = {
-    tipo: "voto", codigo, votacion: id, creado: ahora, vence: finDeDia(ahora, b.dias),
-    porcentaje: b.porcentaje, extraInstagram: b.extraInstagram, usado: null, instagram: false,
-  };
-  await store.setJSON(`cupon/${codigo}`, cupon);
+  // Primero el código (solo si es nuevo), después la reserva para este celular.
+  let cupon;
+  for (;;) {
+    cupon = {
+      tipo: "voto", codigo: codigoCupon(), votacion: id, creado: ahora, vence: finDeDia(ahora, b.dias),
+      porcentaje: b.porcentaje, extraInstagram: b.extraInstagram, usado: null, instagram: false,
+    };
+    if ((await store.setJSON(`cupon/${cupon.codigo}`, cupon, { onlyIfNew: true })).modified) break;
+  }
+  const reserva = await store.set(clave, cupon.codigo, { onlyIfNew: true });
+  if (!reserva.modified) {
+    // Otro pedido del mismo celular llegó antes: se usa el suyo y se descarta este.
+    await store.delete(`cupon/${cupon.codigo}`);
+    return cuponDe(store, id, votante, false);
+  }
   return cupon;
-}
-
-async function codigoLibre(store) {
-  let codigo = codigoCupon();
-  while (await store.getMetadata(`cupon/${codigo}`)) codigo = codigoCupon();
-  return codigo;
 }
 
 // Compras hechas con códigos de esta votación (cuenta para el premio de quien la armó).
@@ -94,14 +94,16 @@ async function crearPremioSiCorresponde(store, id) {
   if (!b.comprasParaPremio || !b.premioCreador) return;
   if ((await comprasDe(store, id)) < b.comprasParaPremio) return;
   if (await store.getMetadata(`premio/${id}`)) return;
-  const codigo = await codigoLibre(store);
-  const reserva = await store.set(`premio/${id}`, codigo, { onlyIfNew: true });
-  if (!reserva.modified) return;
   const ahora = Date.now();
-  await store.setJSON(`cupon/${codigo}`, {
+  let codigo;
+  do {
+    codigo = codigoCupon();
+  } while (!(await store.setJSON(`cupon/${codigo}`, {
     tipo: "premio", codigo, votacion: id, creado: ahora, vence: finDeDia(ahora, b.premioDias),
     premio: b.premioCreador, usado: null, instagram: false,
-  });
+  }, { onlyIfNew: true })).modified);
+  const reserva = await store.set(`premio/${id}`, codigo, { onlyIfNew: true });
+  if (!reserva.modified) await store.delete(`cupon/${codigo}`);
 }
 
 const cuponPublico = (c) => (c ? { codigo: c.codigo, vence: c.vence, usado: Boolean(c.usado) } : null);
@@ -270,6 +272,7 @@ async function ver(req, store, meta, url) {
   };
   respuesta.beneficio = beneficio();
   if (esCreador && meta.publicada) {
+    await crearPremioSiCorresponde(store, meta.id); // por si un canje se cortó antes de crearlo
     respuesta.compras = await comprasDe(store, meta.id);
     respuesta.premio = cuponPublico(await premioDe(store, meta.id));
   }
