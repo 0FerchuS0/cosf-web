@@ -273,7 +273,7 @@ async function ver(req, store, meta, url) {
     respuesta.compras = await comprasDe(store, meta.id);
     respuesta.premio = cuponPublico(await premioDe(store, meta.id));
   }
-  if (miVoto !== null) respuesta.miCupon = cuponPublico(await cuponDe(store, meta.id, votante, false));
+  if (miVoto !== null && !esCreador) respuesta.miCupon = cuponPublico(await cuponDe(store, meta.id, votante, false));
   // Los resultados se ven al votar, al cerrar o si sos quien creó la votación.
   if (meta.publicada && (cerrada || esCreador || miVoto !== null)) {
     respuesta.votos = await contarVotos(store, meta.id, meta.opciones.length);
@@ -295,7 +295,8 @@ async function votar(req, store, meta) {
   }
   await store.set(`v/${meta.id}/voto/${opcion}/${votante}`, "1", { metadata: { t: Date.now() } });
   const votos = await contarVotos(store, meta.id, meta.opciones.length);
-  const cupon = await cuponDe(store, meta.id, votante, true);
+  // Quien armó la votación no recibe código: su premio es el lente de sol.
+  const cupon = (await tokenValido(meta, req)) ? null : await cuponDe(store, meta.id, votante, true);
   return json({ ok: true, miVoto: opcion, votos, miCupon: cuponPublico(cupon) });
 }
 

@@ -379,8 +379,8 @@
           : `<div class="centro"><div class="grande" aria-hidden="true">🏆</div><h1>${titulo}</h1><p class="sub">${nombre ? `Así votaron por ${nombre}. ` : ""}${total} ${total === 1 ? "voto" : "votos"} en total.</p></div>`;
       } else {
         cabecera = `
-          <h1>${nombre ? `Ayudá a ${nombre} a elegir sus lentes` : "¿Cuál le queda mejor?"}</h1>
-          <p class="sub">Mirá las fotos y tocá el botón del armazón que más te guste. Al votar te llevás un código de descuento de Centro Óptico Santa Fe.</p>
+          <h1>${d.esCreador ? "Tu votación" : nombre ? `Ayudá a ${nombre} a elegir sus lentes` : "¿Cuál le queda mejor?"}</h1>
+          <p class="sub">${d.esCreador ? "Compartí el link y mirá cómo votan tus amigos." : "Mirá las fotos y tocá el botón del armazón que más te guste. Al votar te llevás un código de descuento de Centro Óptico Santa Fe."}</p>
           ${quedan ? `<span class="reloj" id="reloj">Cierra en ${quedan}</span>` : ""}`;
       }
 
@@ -418,7 +418,7 @@
 
       const b = d.beneficio || {};
       const cupon = d.miCupon;
-      const fechaLarga = (t) => new Date(t).toLocaleDateString("es-PY", { day: "numeric", month: "long" });
+      const fechaLarga = (t) => new Date(t).toLocaleDateString("es-PY", { timeZone: "America/Asuncion", day: "numeric", month: "long" });
       const rellenar = (t, vence) => String(t)
         .replaceAll("{porcentaje}", b.porcentaje ?? "").replaceAll("{extra}", b.extraInstagram ?? "")
         .replaceAll("{total}", b.total ?? "").replaceAll("{dias}", b.dias ?? "")
@@ -491,7 +491,7 @@
       app.querySelectorAll("[data-votar]").forEach((b) => b.addEventListener("click", async () => {
         app.querySelectorAll("[data-votar]").forEach((x) => (x.disabled = true));
         try {
-          await api(`/${d.id}/voto`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ votante: votanteId(), opcion: Number(b.dataset.votar) }) });
+          await api(`/${d.id}/voto`, { method: "POST", headers: { "content-type": "application/json", ...(token ? { "x-token": token } : {}) }, body: JSON.stringify({ votante: votanteId(), opcion: Number(b.dataset.votar) }) });
           await cargarVotacion(d.id);
           const p = document.getElementById("premio");
           if (p && p.scrollIntoView) p.scrollIntoView({ behavior: "smooth", block: "center" });

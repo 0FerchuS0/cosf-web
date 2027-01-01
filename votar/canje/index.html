@@ -47,7 +47,7 @@
     const codigo = document.getElementById("codigo");
     const res = document.getElementById("resultado");
     clave.value = localStorage.getItem("cosf-canje-clave") || "";
-    const fecha = (t) => new Date(t).toLocaleDateString("es-PY", { day: "numeric", month: "long", year: "numeric" });
+    const fecha = (t) => new Date(t).toLocaleDateString("es-PY", { timeZone: "America/Asuncion", day: "numeric", month: "long", year: "numeric" });
     const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
     async function pedir(metodo, extra = "", cuerpo) {
