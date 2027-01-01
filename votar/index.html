@@ -79,6 +79,14 @@
     .pie a { font-weight: 600; }
     .progreso { height: 10px; background: var(--gray-200); border-radius: 5px; overflow: hidden; margin: .75rem 0; }
     .progreso div { height: 100%; width: 0; background: var(--blue); transition: width .3s; }
+    .premio { background: linear-gradient(135deg, #fff7e0, #fff); border: 2px solid #d4a017; }
+    .destapar { width: 100%; min-height: 120px; border: 2px dashed #d4a017; border-radius: 12px; background: repeating-linear-gradient(45deg, #f5d76e, #f5d76e 12px, #f0c93a 12px, #f0c93a 24px); color: #5a4300; font-size: 1.15rem; font-weight: 800; cursor: pointer; font-family: inherit; }
+    .codigo { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 2rem; font-weight: 800; letter-spacing: .18em; text-align: center; color: var(--blue-dark); background: #fff; border: 2px solid var(--blue); border-radius: 12px; padding: .6rem; margin: .6rem 0; animation: aparece .45s ease; }
+    @keyframes aparece { from { transform: scale(.6) rotate(-4deg); opacity: 0; } to { transform: none; opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) { .codigo { animation: none; } }
+    .condiciones { background: #fff; border: 1px solid #e5d29a; border-radius: 10px; padding: .7rem .8rem; margin: .6rem 0 .9rem; font-size: .92rem; }
+    .condiciones ul { margin: .35rem 0 0 1.1rem; }
+    .condiciones li { margin-bottom: .3rem; }
     .oculto { display: none !important; }
     .centro { text-align: center; }
     .grande { font-size: 3rem; line-height: 1; margin-bottom: .5rem; }
@@ -372,7 +380,7 @@
       } else {
         cabecera = `
           <h1>${nombre ? `Ayudá a ${nombre} a elegir sus lentes` : "¿Cuál le queda mejor?"}</h1>
-          <p class="sub">Mirá las fotos y tocá el botón del armazón que más te guste.</p>
+          <p class="sub">Mirá las fotos y tocá el botón del armazón que más te guste. Al votar te llevás un código de descuento de Centro Óptico Santa Fe.</p>
           ${quedan ? `<span class="reloj" id="reloj">Cierra en ${quedan}</span>` : ""}`;
       }
 
@@ -406,10 +414,62 @@
       const avisoVoto = d.miVoto !== null && d.estado === "abierta" && !d.esCreador
         ? `<div class="ok">¡Gracias por votar! Podés cambiar tu voto hasta que cierre.</div>` : "";
 
+      const b = d.beneficio || {};
+      const cupon = d.miCupon;
+      const fechaLarga = (t) => new Date(t).toLocaleDateString("es-PY", { day: "numeric", month: "long" });
+      const rellenar = (t, vence) => String(t)
+        .replaceAll("{porcentaje}", b.porcentaje ?? "").replaceAll("{extra}", b.extraInstagram ?? "")
+        .replaceAll("{total}", b.total ?? "").replaceAll("{dias}", b.dias ?? "")
+        .replaceAll("{vence}", vence || `${b.dias} días desde que votás`)
+        .replaceAll("{compras}", b.comprasParaPremio ?? "").replaceAll("{premio}", b.premioCreador ?? "");
+      const condiciones = (vence) => (b.condiciones || []).length ? `
+        <div class="condiciones">
+          <strong>Condiciones</strong>
+          <ul>${b.condiciones.map((c) => `<li>${esc(rellenar(c, vence))}</li>`).join("")}</ul>
+        </div>` : "";
+      const textoDescuento = b.porcentaje ? `${b.porcentaje}% de descuento` : "un descuento";
+      const destapado = cupon && localStorage.getItem(`cosf-cupon-visto-${cupon.codigo}`) === "1";
+      const venceTexto = cupon ? fechaLarga(cupon.vence) : "";
+      const bloquePremio = cupon ? `
+        <div class="card premio" id="premio">
+          <h2>🎁 Tu premio por votar</h2>
+          ${destapado || cupon.usado ? `
+            <p style="margin-top:.4rem">Ganaste <strong>${textoDescuento}</strong> en Centro Óptico Santa Fe${b.total && b.extraInstagram ? `, y podés llegar a <strong>${b.total}%</strong> con Instagram` : ""}.</p>
+            <div class="codigo" aria-label="Tu código">${esc(cupon.codigo)}</div>
+            ${cupon.usado
+              ? `<p class="cuenta centro">Este código ya se usó. ¡Gracias por venir!</p>`
+              : `${condiciones(venceTexto)}
+                 <a class="btn btn-wa" href="${waLink(`Mi código de descuento de Centro Óptico Santa Fe: ${cupon.codigo}. Vale hasta el ${venceTexto} en lentes completos o lentes de contacto. Blas Garay 1149 c/ Avda. San José, Ciudad del Este.`)}" target="_blank" rel="noopener">Guardármelo en WhatsApp</a>`}
+          ` : `
+            <p style="margin:.4rem 0 .8rem">Gracias por ayudar a elegir. Tocá para ver tu premio.</p>
+            <button class="destapar" id="destapar">Tocá para destapar</button>`}
+        </div>` : "";
+
+      // Premio de quien armó la votación: avanza con cada compra hecha con un código de sus amigos.
+      const meta5 = b.comprasParaPremio, premioTxt = b.premioCreador;
+      const compras = d.compras || 0;
+      const bloqueCreadorPremio = d.esCreador && meta5 && premioTxt ? `
+        <div class="card premio">
+          <h2>🕶️ Ganate ${esc(premioTxt)}</h2>
+          ${d.premio ? `
+            <p style="margin:.4rem 0">¡Lo lograste! ${meta5} amigos compraron con su código. Mostrá este código en el local para retirar tu premio.</p>
+            <div class="codigo">${esc(d.premio.codigo)}</div>
+            <p class="cuenta">${d.premio.usado ? "Ya retiraste tu premio. ¡Gracias!" : `Retiralo hasta el ${esc(fechaLarga(d.premio.vence))}.`}</p>` : `
+            <p style="margin:.4rem 0">Cada amigo que vota recibe un código de descuento. Si ${meta5} de ellos compran lentes en COSF con su código, te regalamos ${esc(premioTxt)}.</p>
+            <div class="barra"><div style="width:${Math.min(100, Math.round((compras / meta5) * 100))}%"></div></div>
+            <p class="cuenta">${compras} de ${meta5} compras</p>`}
+        </div>` : "";
+
+      const lineaAyuda = !d.esCreador && d.estado === "abierta" && meta5 && premioTxt && d.nombre
+        ? `<p class="cuenta" style="margin:-.4rem 0 1rem">Si comprás con tu código, ayudás a ${nombre} a ganarse ${esc(premioTxt)}.</p>` : "";
+
       app.innerHTML = `
         ${cabecera}
         ${d.estado === "abierta" ? bloqueCreador : ""}
         ${avisoVoto}
+        ${bloquePremio}
+        ${lineaAyuda}
+        ${bloqueCreadorPremio}
         <div id="msg"></div>
         ${tarjetas}
         ${bloqueSolar}
@@ -431,11 +491,21 @@
         try {
           await api(`/${d.id}/voto`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ votante: votanteId(), opcion: Number(b.dataset.votar) }) });
           await cargarVotacion(d.id);
+          const p = document.getElementById("premio");
+          if (p && p.scrollIntoView) p.scrollIntoView({ behavior: "smooth", block: "center" });
         } catch (e) {
           app.querySelector("#msg").innerHTML = `<div class="error">${esc(e.message)}</div>`;
           app.querySelectorAll("[data-votar]").forEach((x) => (x.disabled = false));
         }
       }));
+
+      const destapar = app.querySelector("#destapar");
+      if (destapar) destapar.addEventListener("click", () => {
+        localStorage.setItem(`cosf-cupon-visto-${cupon.codigo}`, "1");
+        vistaVotacion(d, token, false);
+        const p = document.getElementById("premio");
+        if (p && p.scrollIntoView) p.scrollIntoView({ behavior: "smooth", block: "center" });
+      });
 
       const copiar = app.querySelector("#copiar");
       if (copiar) copiar.addEventListener("click", async () => {

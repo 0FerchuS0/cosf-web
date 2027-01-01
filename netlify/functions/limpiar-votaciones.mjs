@@ -28,6 +28,20 @@ export default async () => {
       borradas++;
     }
   }
+  // Cupones vencidos hace más de 30 días.
+  for await (const pagina of store.list({ prefix: "cupon/", paginate: true })) {
+    for (const { key } of pagina.blobs) {
+      const c = await store.get(key, { type: "json" });
+      if (!c || ahora - c.vence > 30 * DIA) await store.delete(key);
+    }
+  }
+  // Registro de compras por votación: se borra a los 60 días.
+  for await (const pagina of store.list({ prefix: "canjes/", paginate: true })) {
+    for (const { key } of pagina.blobs) {
+      const t = Number(await store.get(key));
+      if (!t || ahora - t > 60 * DIA) await store.delete(key);
+    }
+  }
   // Contadores diarios de más de 2 días.
   for await (const pagina of store.list({ prefix: "limite/", paginate: true })) {
     for (const { key } of pagina.blobs) {

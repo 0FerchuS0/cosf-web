@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Validar código de descuento | COSF</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="referrer" content="no-referrer" />
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <style>
+    :root { --blue: #1B4F9C; --blue-dark: #143d7a; --green: #0F7F44; --red: #C0392B; --gray: #475569; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #f8fafc; color: #1e293b; font-size: 17px; line-height: 1.5; }
+    main { max-width: 480px; margin: 0 auto; padding: 1.25rem 1rem 3rem; }
+    h1 { font-size: 1.4rem; color: var(--blue-dark); margin-bottom: 1rem; }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 1rem; margin-bottom: 1rem; }
+    label { display: block; font-weight: 600; margin-bottom: .35rem; }
+    input[type=text], input[type=password] { width: 100%; font-size: 1.2rem; padding: .75rem; border: 1px solid #cbd5e1; border-radius: 10px; margin-bottom: .75rem; }
+    #codigo { text-transform: uppercase; letter-spacing: .15em; font-family: ui-monospace, Menlo, monospace; font-weight: 700; }
+    .btn { display: block; width: 100%; min-height: 52px; border: 0; border-radius: 12px; font-size: 1.05rem; font-weight: 700; cursor: pointer; font-family: inherit; background: var(--blue); color: #fff; }
+    .btn.verde { background: var(--green); margin-top: .75rem; }
+    .btn[disabled] { opacity: .5; }
+    .check { display: flex; gap: .6rem; align-items: center; margin-top: .75rem; }
+    .check input { width: 22px; height: 22px; }
+    .estado { font-size: 1.3rem; font-weight: 800; margin-bottom: .4rem; }
+    .valido { color: var(--green); } .usado, .vencido, .error { color: var(--red); }
+    .dato { color: var(--gray); }
+    a { color: var(--blue); }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Validar código de descuento</h1>
+    <div class="card">
+      <label for="clave">Clave del local</label>
+      <input type="password" id="clave" autocomplete="off" />
+      <label for="codigo">Código del cliente</label>
+      <input type="text" id="codigo" maxlength="10" autocomplete="off" inputmode="latin" placeholder="Ej.: K7P3Q9MX" />
+      <button class="btn" id="verificar">Verificar</button>
+    </div>
+    <div class="card" id="resultado" hidden></div>
+    <p class="dato">Solo para el personal de Centro Óptico Santa Fe.</p>
+  </main>
+  <script>
+  (() => {
+    const clave = document.getElementById("clave");
+    const codigo = document.getElementById("codigo");
+    const res = document.getElementById("resultado");
+    clave.value = localStorage.getItem("cosf-canje-clave") || "";
+    const fecha = (t) => new Date(t).toLocaleDateString("es-PY", { day: "numeric", month: "long", year: "numeric" });
+    const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+    async function pedir(metodo, extra = "", cuerpo) {
+      const cod = codigo.value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+      const r = await fetch(`/api/cupones/${cod}${extra}`, {
+        method: metodo,
+        headers: { "x-clave": clave.value, ...(cuerpo ? { "content-type": "application/json" } : {}) },
+        body: cuerpo ? JSON.stringify(cuerpo) : undefined,
+      });
+      let d = {};
+      try { d = await r.json(); } catch {}
+      if (!r.ok) throw new Error(d.error || "No se pudo conectar.");
+      if (r.status !== 401) localStorage.setItem("cosf-canje-clave", clave.value);
+      return d;
+    }
+
+    function mostrar(d) {
+      const esPremio = d.tipo === "premio";
+      const base = esPremio ? `Premio: ${d.premio || "regalo"} para quien armó la votación`
+        : d.porcentaje ? `${d.porcentaje}% de descuento en lentes completos o lentes de contacto` : "Descuento de la promo";
+      const textos = { valido: "✔ Código válido", usado: "✖ Ya se usó", vencido: "✖ Venció" };
+      const progreso = !esPremio && d.comprasParaPremio
+        ? `<p class="dato">Compras con códigos de esta votación: ${d.compras} de ${d.comprasParaPremio}.${d.compras >= d.comprasParaPremio ? " Quien armó la votación ya ganó su premio." : ""}</p>` : "";
+      res.hidden = false;
+      res.innerHTML = `
+        <div class="estado ${d.estado}">${textos[d.estado] || esc(d.estado)}</div>
+        <p><strong>${esc(d.codigo)}</strong> · ${esc(base)}</p>
+        <p class="dato">Vence el ${fecha(d.vence)}${d.usado ? ` · Usado el ${fecha(d.usado)}${d.instagram ? ` con extra de Instagram (${d.total}% en total)` : ""}` : ""}</p>
+        ${progreso}
+        ${d.estado === "valido" && !esPremio && d.extraInstagram ? `
+          <label class="check"><input type="checkbox" id="ig" /> Encontré su historia con @cosf_cde en los mensajes de Instagram (+${esc(d.extraInstagram)}%, total ${esc(d.total)}%)</label>` : ""}
+        ${d.estado === "valido" ? `<button class="btn verde" id="usar">${esPremio ? "Entregar premio y marcar como usado" : "Marcar como usado"}</button>` : ""}
+        ${d.estado === "valido" && !esPremio ? `<p class="dato" style="margin-top:.6rem">Recordá: solo lentes completos o lentes de contacto, no se acumula con otras promos y va un solo código por compra.</p>` : ""}`;
+      const usar = document.getElementById("usar");
+      if (usar) usar.addEventListener("click", async () => {
+        usar.disabled = true;
+        const ig = document.getElementById("ig");
+        try { mostrar(await pedir("POST", "/usar", { instagram: Boolean(ig && ig.checked) })); }
+        catch (e) { error(e.message); }
+      });
+    }
+    function error(m) { res.hidden = false; res.innerHTML = `<div class="estado error">${esc(m)}</div>`; }
+
+    document.getElementById("verificar").addEventListener("click", async () => {
+      try { mostrar(await pedir("GET")); } catch (e) { error(e.message); }
+    });
+    codigo.addEventListener("keydown", (e) => { if (e.key === "Enter") document.getElementById("verificar").click(); });
+  })();
+  </script>
+</body>
+</html>

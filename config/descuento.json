@@ -1,0 +1,15 @@
+{
+  "_LEEME": "Textos y números del descuento de /votar/. Podés cambiar cualquier valor. En los textos, {porcentaje}, {extra}, {total}, {dias}, {vence}, {compras} y {premio} se reemplazan solos.",
+  "porcentaje": 5,
+  "extraInstagramPorcentaje": 10,
+  "vigenciaDias": 15,
+  "comprasParaPremio": 5,
+  "premioCreador": "un lente de sol",
+  "premioVigenciaDias": 30,
+  "condiciones": [
+    "Vale {porcentaje}% en lentes completos (armazón + cristales) o en lentes de contacto. No vale para lentes de sol ni para armazón solo.",
+    "Usalo hasta el {vence} ({dias} días). Un solo uso, solo en el local de Centro Óptico Santa Fe.",
+    "No se acumula con otras promociones. Si tenés varios códigos, se usa uno solo por compra.",
+    "Extra {extra}%: subí una historia a Instagram etiquetando a @cosf_cde. En el local decinos tu usuario de Instagram y lo verificamos. Así llegás a {total}%."
+  ]
+}

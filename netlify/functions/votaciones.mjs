@@ -1,15 +1,84 @@
 // API de la página de votación de armazones (/votar/).
 // Guarda votaciones, fotos y votos en Netlify Blobs.
 import { getStore, getDeployStore } from "@netlify/blobs";
+import configDescuento from "../../config/descuento.json" with { type: "json" };
 
 const MAX_OPCIONES = 4;
 const MIN_OPCIONES = 2;
 const MAX_FOTOS = 2;
 const MAX_BYTES_FOTO = 1_500_000;
 const DURACION_MS = 24 * 60 * 60 * 1000;
+const DIA_MS = 24 * 60 * 60 * 1000;
 const ID_RE = /^[a-z0-9]{10}$/;
 const VOTANTE_RE = /^[a-z0-9]{16,40}$/;
 const MAX_CREADAS_POR_DIA = 40;
+const CUPON_RE = /^[A-Z0-9]{8}$/;
+const CLAVE_CANJE_DE_PRUEBA = "prueba-canje";
+
+// Descuento por votar y premio de quien arma la votación: se editan en config/descuento.json.
+function beneficio() {
+  const num = (v, def) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : def);
+  const porcentaje = num(configDescuento.porcentaje, null);
+  const extra = num(configDescuento.extraInstagramPorcentaje, null);
+  return {
+    porcentaje,
+    extraInstagram: extra,
+    total: (porcentaje || 0) + (extra || 0) || null,
+    dias: num(configDescuento.vigenciaDias, 15),
+    comprasParaPremio: num(configDescuento.comprasParaPremio, null),
+    premioCreador: String(configDescuento.premioCreador || "").trim() || null,
+    premioDias: num(configDescuento.premioVigenciaDias, 30),
+    condiciones: (configDescuento.condiciones || []).map(String),
+  };
+}
+
+function codigoCupon() {
+  const letras = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+  const bytes = crypto.getRandomValues(new Uint8Array(8));
+  return Array.from(bytes, (b) => letras[b % letras.length]).join("");
+}
+
+// Un cupón por celular y por votación; votar de nuevo devuelve el mismo.
+async function cuponDe(store, id, votante, crearSiFalta) {
+  const existente = await store.get(`v/${id}/cupon/${votante}`);
+  if (existente) return store.get(`cupon/${existente}`, { type: "json" });
+  if (!crearSiFalta) return null;
+  const b = beneficio();
+  const codigo = await codigoLibre(store);
+  const ahora = Date.now();
+  const cupon = { tipo: "voto", codigo, votacion: id, creado: ahora, vence: ahora + b.dias * DIA_MS, usado: null, instagram: false };
+  await store.setJSON(`cupon/${codigo}`, cupon);
+  await store.set(`v/${id}/cupon/${votante}`, codigo);
+  return cupon;
+}
+
+async function codigoLibre(store) {
+  let codigo = codigoCupon();
+  while (await store.getMetadata(`cupon/${codigo}`)) codigo = codigoCupon();
+  return codigo;
+}
+
+// Compras hechas con códigos de esta votación (cuenta para el premio de quien la armó).
+async function comprasDe(store, id) {
+  const { blobs } = await store.list({ prefix: `canjes/${id}/` });
+  return blobs.length;
+}
+
+// Código del premio de quien armó la votación: se crea cuando llega a las compras necesarias.
+async function premioDe(store, meta, compras) {
+  const b = beneficio();
+  const existente = await store.get(`v/${meta.id}/premio`);
+  if (existente) return store.get(`cupon/${existente}`, { type: "json" });
+  if (!b.comprasParaPremio || !b.premioCreador || compras < b.comprasParaPremio) return null;
+  const codigo = await codigoLibre(store);
+  const ahora = Date.now();
+  const cupon = { tipo: "premio", codigo, votacion: meta.id, creado: ahora, vence: ahora + b.premioDias * DIA_MS, usado: null, instagram: false };
+  await store.setJSON(`cupon/${codigo}`, cupon);
+  await store.set(`v/${meta.id}/premio`, codigo);
+  return cupon;
+}
+
+const cuponPublico = (c) => (c ? { codigo: c.codigo, vence: c.vence, usado: Boolean(c.usado) } : null);
 
 const CONTEXTOS_DE_PRUEBA = new Set(["deploy-preview", "branch-deploy", "dev"]);
 
@@ -172,6 +241,13 @@ async function ver(req, store, meta, url) {
     miVoto,
     esCreador,
   };
+  respuesta.beneficio = beneficio();
+  if (esCreador && meta.publicada) {
+    const compras = await comprasDe(store, meta.id);
+    respuesta.compras = compras;
+    respuesta.premio = cuponPublico(await premioDe(store, meta, compras));
+  }
+  if (miVoto !== null) respuesta.miCupon = cuponPublico(await cuponDe(store, meta.id, votante, false));
   // Los resultados se ven al votar, al cerrar o si sos quien creó la votación.
   if (meta.publicada && (cerrada || esCreador || miVoto !== null)) {
     respuesta.votos = await contarVotos(store, meta.id, meta.opciones.length);
@@ -193,7 +269,46 @@ async function votar(req, store, meta) {
   }
   await store.set(`v/${meta.id}/voto/${opcion}/${votante}`, "1", { metadata: { t: Date.now() } });
   const votos = await contarVotos(store, meta.id, meta.opciones.length);
-  return json({ ok: true, miVoto: opcion, votos });
+  const cupon = await cuponDe(store, meta.id, votante, true);
+  return json({ ok: true, miVoto: opcion, votos, miCupon: cuponPublico(cupon) });
+}
+
+async function canje(req, store, partes, contexto) {
+  const claveReal = Netlify.env.get("CANJE_CLAVE") || (CONTEXTOS_DE_PRUEBA.has(contexto) ? CLAVE_CANJE_DE_PRUEBA : "");
+  if (!claveReal) return error("La validación de códigos todavía no está habilitada.", 503);
+  if (!iguales(req.headers.get("x-clave") || "", claveReal)) return error("Clave del local incorrecta.", 401);
+  const codigo = String(partes[0] || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (!CUPON_RE.test(codigo)) return error("El código tiene 8 letras o números.");
+  const cupon = await store.get(`cupon/${codigo}`, { type: "json" });
+  if (!cupon) return error("Ese código no existe.", 404);
+  const b = beneficio();
+  if (req.method === "POST" && partes[1] === "usar") {
+    if (cupon.usado) return error("Ese código ya se usó.", 409);
+    if (Date.now() > cupon.vence) return error("Ese código ya venció.", 409);
+    let datos = {};
+    try { datos = await req.json(); } catch {}
+    cupon.usado = Date.now();
+    cupon.instagram = cupon.tipo !== "premio" && Boolean(datos.instagram);
+    await store.setJSON(`cupon/${codigo}`, cupon);
+    if (cupon.tipo !== "premio") await store.set(`canjes/${cupon.votacion}/${codigo}`, String(cupon.usado));
+  } else if (req.method !== "GET") {
+    return error("Método no permitido.", 405);
+  }
+  const compras = await comprasDe(store, cupon.votacion);
+  return json({
+    codigo,
+    tipo: cupon.tipo || "voto",
+    premio: cupon.tipo === "premio" ? b.premioCreador : null,
+    compras,
+    comprasParaPremio: b.comprasParaPremio,
+    estado: cupon.usado ? "usado" : Date.now() > cupon.vence ? "vencido" : "valido",
+    vence: cupon.vence,
+    usado: cupon.usado,
+    instagram: cupon.instagram,
+    porcentaje: b.porcentaje,
+    extraInstagram: b.extraInstagram,
+    total: b.total,
+  });
 }
 
 export async function borrarVotacion(store, id) {
@@ -205,9 +320,11 @@ export async function borrarVotacion(store, id) {
 
 export default async (req, context) => {
   const url = new URL(req.url);
-  const partes = url.pathname.replace(/\/+$/, "").split("/").slice(3); // tras /api/votaciones
+  const segmentos = url.pathname.replace(/\/+$/, "").split("/"); // ["", "api", "votaciones" | "cupones", ...]
+  const partes = segmentos.slice(3);
   const store = tienda(context?.deploy?.context);
   try {
+    if (segmentos[2] === "cupones") return canje(req, store, partes, context?.deploy?.context);
     if (partes.length === 0) {
       return req.method === "POST" ? crear(req, store, context?.deploy?.context) : error("Método no permitido.", 405);
     }
@@ -244,5 +361,5 @@ export default async (req, context) => {
 };
 
 export const config = {
-  path: ["/api/votaciones", "/api/votaciones/*"],
+  path: ["/api/votaciones", "/api/votaciones/*", "/api/cupones/*"],
 };

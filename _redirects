@@ -9,3 +9,4 @@
 /package-lock.json  /index.html  404!
 /netlify.toml  /index.html  404!
 /node_modules/*  /index.html  404!
+/config/*  /index.html  404!
