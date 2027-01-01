@@ -317,33 +317,43 @@ async function panel(req, store, contexto) {
   if (fallo) return fallo;
   if (req.method !== "GET") return error("Método no permitido.", 405);
   const b = beneficio();
+  // Solo los ids (carpetas v/{id}/), sin recorrer fotos ni votos.
   const ids = [];
-  for await (const pagina of store.list({ prefix: "v/", paginate: true })) {
-    for (const { key } of pagina.blobs) if (key.endsWith("/meta")) ids.push(key.split("/")[1]);
+  for await (const pagina of store.list({ prefix: "v/", directories: true, paginate: true })) {
+    for (const dir of pagina.directories || []) {
+      const id = dir.replace(/^v\//, "").replace(/\/$/, "");
+      if (ID_RE.test(id)) ids.push(id);
+    }
   }
   const ahora = Date.now();
-  const lista = [];
-  for (const id of ids) {
-    const meta = await store.get(`v/${id}/meta`, { type: "json" });
-    if (!meta || !meta.publicada) continue;
-    const premioCodigo = await store.get(`premio/${id}`);
-    const premio = premioCodigo ? await store.get(`cupon/${premioCodigo}`, { type: "json" }) : null;
-    lista.push({
-      id,
-      nombre: meta.nombre || "",
-      publicada: meta.publicada,
-      cierra: meta.cierra,
-      estado: ahora >= meta.cierra ? "cerrada" : "abierta",
-      fotosBorradas: Boolean(meta.fotosBorradas),
-      votos: await contarVotos(store, id, meta.opciones.length),
-      compras: await comprasDe(store, id),
-      premio: premio ? (premio.usado ? "entregado" : "ganado") : null,
-    });
-  }
-  // Primero las abiertas que cierran antes; después las cerradas, de la más nueva a la más vieja.
-  lista.sort((x, y) => (x.estado !== y.estado ? (x.estado === "abierta" ? -1 : 1)
-    : x.estado === "abierta" ? x.cierra - y.cierra : y.cierra - x.cierra));
-  return json({ ahora, comprasParaPremio: b.comprasParaPremio, premioCreador: b.premioCreador, votaciones: lista.slice(0, 60) });
+  // Metas en tandas paralelas; se descartan borradores y se recorta a las 60 más relevantes.
+  const enTandas = async (items, fn, tam = 8) => {
+    const out = [];
+    for (let i = 0; i < items.length; i += tam) out.push(...(await Promise.all(items.slice(i, i + tam).map(fn))));
+    return out;
+  };
+  const metas = (await enTandas(ids, (id) => store.get(`v/${id}/meta`, { type: "json" }).catch(() => null)))
+    .filter((m) => m && m.publicada && Array.isArray(m.opciones));
+  metas.sort((x, y) => {
+    const ax = ahora < x.cierra, ay = ahora < y.cierra;
+    return ax !== ay ? (ax ? -1 : 1) : ax ? x.cierra - y.cierra : y.cierra - x.cierra;
+  });
+  const lista = await enTandas(metas.slice(0, 60), async (meta) => {
+    try {
+      const [votos, compras, premioCodigo] = await Promise.all([
+        contarVotos(store, meta.id, meta.opciones.length), comprasDe(store, meta.id), store.get(`premio/${meta.id}`),
+      ]);
+      const premio = premioCodigo ? await store.get(`cupon/${premioCodigo}`, { type: "json" }) : null;
+      return {
+        id: meta.id, nombre: meta.nombre || "", publicada: meta.publicada, cierra: meta.cierra,
+        estado: ahora >= meta.cierra ? "cerrada" : "abierta", fotosBorradas: Boolean(meta.fotosBorradas),
+        votos, compras, premio: premio ? (premio.usado ? "entregado" : "ganado") : null,
+      };
+    } catch {
+      return null;
+    }
+  });
+  return json({ ahora, comprasParaPremio: b.comprasParaPremio, premioCreador: b.premioCreador, votaciones: lista.filter(Boolean) });
 }
 
 async function canje(req, store, partes, contexto) {
