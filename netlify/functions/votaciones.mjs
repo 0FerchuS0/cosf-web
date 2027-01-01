@@ -303,10 +303,52 @@ async function votar(req, store, meta) {
   return json({ ok: true, miVoto: opcion, votos, miCupon: cuponPublico(cupon) });
 }
 
-async function canje(req, store, partes, contexto) {
+// Clave compartida del local (personal de COSF). Devuelve una respuesta de error o null si está bien.
+function revisarClave(req, contexto) {
   const claveReal = Netlify.env.get("CANJE_CLAVE") || (CONTEXTOS_DE_PRUEBA.has(contexto) ? CLAVE_CANJE_DE_PRUEBA : "");
-  if (!claveReal) return error("La validación de códigos todavía no está habilitada.", 503);
+  if (!claveReal) return error("La página del local todavía no está habilitada.", 503);
   if (!iguales(req.headers.get("x-clave") || "", claveReal)) return error("Clave del local incorrecta.", 401);
+  return null;
+}
+
+// Panel del local: todas las votaciones publicadas, con su ranking. Sin datos de quienes votan.
+async function panel(req, store, contexto) {
+  const fallo = revisarClave(req, contexto);
+  if (fallo) return fallo;
+  if (req.method !== "GET") return error("Método no permitido.", 405);
+  const b = beneficio();
+  const ids = [];
+  for await (const pagina of store.list({ prefix: "v/", paginate: true })) {
+    for (const { key } of pagina.blobs) if (key.endsWith("/meta")) ids.push(key.split("/")[1]);
+  }
+  const ahora = Date.now();
+  const lista = [];
+  for (const id of ids) {
+    const meta = await store.get(`v/${id}/meta`, { type: "json" });
+    if (!meta || !meta.publicada) continue;
+    const premioCodigo = await store.get(`premio/${id}`);
+    const premio = premioCodigo ? await store.get(`cupon/${premioCodigo}`, { type: "json" }) : null;
+    lista.push({
+      id,
+      nombre: meta.nombre || "",
+      publicada: meta.publicada,
+      cierra: meta.cierra,
+      estado: ahora >= meta.cierra ? "cerrada" : "abierta",
+      fotosBorradas: Boolean(meta.fotosBorradas),
+      votos: await contarVotos(store, id, meta.opciones.length),
+      compras: await comprasDe(store, id),
+      premio: premio ? (premio.usado ? "entregado" : "ganado") : null,
+    });
+  }
+  // Primero las abiertas que cierran antes; después las cerradas, de la más nueva a la más vieja.
+  lista.sort((x, y) => (x.estado !== y.estado ? (x.estado === "abierta" ? -1 : 1)
+    : x.estado === "abierta" ? x.cierra - y.cierra : y.cierra - x.cierra));
+  return json({ ahora, comprasParaPremio: b.comprasParaPremio, premioCreador: b.premioCreador, votaciones: lista.slice(0, 60) });
+}
+
+async function canje(req, store, partes, contexto) {
+  const fallo = revisarClave(req, contexto);
+  if (fallo) return fallo;
   const codigo = String(partes[0] || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
   if (!CUPON_RE.test(codigo)) return error("El código tiene 8 letras o números.");
   const leido = await store.getWithMetadata(`cupon/${codigo}`, { type: "json" });
@@ -362,6 +404,7 @@ export default async (req, context) => {
   const store = tienda(context?.deploy?.context);
   try {
     if (segmentos[2] === "cupones") return canje(req, store, partes, context?.deploy?.context);
+    if (segmentos[2] === "panel") return panel(req, store, context?.deploy?.context);
     if (partes.length === 0) {
       return req.method === "POST" ? crear(req, store, context?.deploy?.context) : error("Método no permitido.", 405);
     }
@@ -398,5 +441,5 @@ export default async (req, context) => {
 };
 
 export const config = {
-  path: ["/api/votaciones", "/api/votaciones/*", "/api/cupones/*"],
+  path: ["/api/votaciones", "/api/votaciones/*", "/api/cupones/*", "/api/panel"],
 };

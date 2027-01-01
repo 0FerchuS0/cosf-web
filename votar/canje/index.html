@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Validar código de descuento | COSF</title>
+  <title>Página del local: códigos y votaciones | COSF</title>
   <meta name="robots" content="noindex, nofollow" />
   <meta name="referrer" content="no-referrer" />
   <link rel="icon" href="/favicon.ico" sizes="any" />
@@ -26,20 +26,43 @@
     .valido { color: var(--green); } .usado, .vencido, .error { color: var(--red); }
     .dato { color: var(--gray); }
     a { color: var(--blue); }
+    .pestanas { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+    .pestana { min-height: 46px; border: 2px solid var(--blue); background: #fff; color: var(--blue); border-radius: 10px; font-weight: 700; font-size: 1rem; font-family: inherit; cursor: pointer; }
+    .pestana.activa { background: var(--blue); color: #fff; }
+    .vot h2 { font-size: 1.1rem; color: var(--blue-dark); }
+    .chip { display: inline-block; border-radius: 999px; padding: .15rem .6rem; font-size: .85rem; font-weight: 700; margin: .3rem 0 .6rem; }
+    .chip.abierta { background: #e7f6ee; color: var(--green); } .chip.cerrada { background: #eef2f7; color: var(--gray); }
+    .fila { display: grid; grid-template-columns: 56px 1fr; gap: .6rem; align-items: center; margin-bottom: .6rem; }
+    .fila img, .fila .sinfoto { width: 56px; height: 72px; object-fit: cover; border-radius: 8px; background: #eef2f7; }
+    .barra { height: 10px; background: #eef2f7; border-radius: 5px; overflow: hidden; margin-top: .25rem; }
+    .barra div { height: 100%; background: var(--blue); }
+    .gana .barra div { background: #d4a017; }
   </style>
 </head>
 <body>
   <main>
-    <h1>Validar código de descuento</h1>
+    <h1>Página del local</h1>
     <div class="card">
       <label for="clave">Clave del local</label>
       <input type="password" id="clave" autocomplete="off" />
+      <div class="pestanas">
+        <button class="pestana activa" id="tabCodigo">Validar código</button>
+        <button class="pestana" id="tabPanel">Votaciones</button>
+      </div>
+    </div>
+    <div id="secCodigo">
+    <div class="card">
       <label for="codigo">Código del cliente</label>
       <input type="text" id="codigo" maxlength="10" autocomplete="off" inputmode="latin" placeholder="Ej.: K7P3Q9MX" />
       <button class="btn" id="verificar">Verificar</button>
     </div>
     <div class="card" id="resultado" hidden></div>
-    <p class="dato">Solo para el personal de Centro Óptico Santa Fe.</p>
+    </div>
+    <div id="secPanel" hidden>
+      <button class="btn" id="actualizar">Actualizar votaciones</button>
+      <div id="panel" style="margin-top:1rem"></div>
+    </div>
+    <p class="dato" style="margin-top:1rem">Solo para el personal de Centro Óptico Santa Fe.</p>
   </main>
   <script>
   (() => {
@@ -90,6 +113,60 @@
       });
     }
     function error(m) { res.hidden = false; res.innerHTML = `<div class="estado error">${esc(m)}</div>`; }
+
+    // Pestañas
+    const tabs = { codigo: document.getElementById("tabCodigo"), panel: document.getElementById("tabPanel") };
+    function mostrarSeccion(cual) {
+      document.getElementById("secCodigo").hidden = cual !== "codigo";
+      document.getElementById("secPanel").hidden = cual !== "panel";
+      tabs.codigo.classList.toggle("activa", cual === "codigo");
+      tabs.panel.classList.toggle("activa", cual === "panel");
+      if (cual === "panel") cargarPanel();
+    }
+    tabs.codigo.addEventListener("click", () => mostrarSeccion("codigo"));
+    tabs.panel.addEventListener("click", () => mostrarSeccion("panel"));
+    document.getElementById("actualizar").addEventListener("click", () => cargarPanel());
+
+    const panelEl = document.getElementById("panel");
+    function restante(ms) {
+      const h = Math.floor(ms / 3600000), m = Math.floor((ms % 3600000) / 60000);
+      return h > 0 ? `${h} h ${m} min` : `${Math.max(m, 1)} min`;
+    }
+    async function cargarPanel() {
+      if (!clave.value) { panelEl.innerHTML = `<div class="card"><div class="estado error">Escribí la clave del local.</div></div>`; return; }
+      panelEl.innerHTML = `<p class="dato">Cargando…</p>`;
+      try {
+        const r = await fetch("/api/panel", { headers: { "x-clave": clave.value } });
+        let d = {};
+        try { d = await r.json(); } catch {}
+        if (!r.ok) throw new Error(d.error || "No se pudo conectar.");
+        localStorage.setItem("cosf-canje-clave", clave.value);
+        if (!d.votaciones.length) { panelEl.innerHTML = `<div class="card"><p>Todavía no hay votaciones.</p></div>`; return; }
+        panelEl.innerHTML = d.votaciones.map((v) => {
+          const total = v.votos.reduce((a, b) => a + b, 0);
+          const max = Math.max(...v.votos);
+          const orden = v.votos.map((n, i) => ({ n, i })).sort((a, b) => b.n - a.n);
+          const cuando = v.estado === "abierta" ? `Cierra en ${restante(v.cierra - d.ahora)}` : `Cerró el ${fecha(v.cierra)}`;
+          const premio = d.comprasParaPremio
+            ? `<p class="dato">Compras con código: ${Math.min(v.compras, d.comprasParaPremio)} de ${d.comprasParaPremio}${v.premio === "entregado" ? " · Premio entregado" : v.premio === "ganado" ? " · Ganó el premio, falta entregarlo" : ""}</p>` : "";
+          return `
+            <div class="card vot">
+              <h2>${v.nombre ? esc(v.nombre) : "Sin nombre"} <span class="dato" style="font-size:.85rem;font-weight:400">· ${esc(v.id)}</span></h2>
+              <span class="chip ${v.estado}">${v.estado === "abierta" ? "Abierta" : "Cerrada"} · ${esc(cuando)}</span>
+              ${orden.map(({ n, i }) => `
+                <div class="fila ${total && n === max ? "gana" : ""}">
+                  ${v.fotosBorradas ? `<div class="sinfoto"></div>` : `<img src="/api/votaciones/${esc(v.id)}/fotos/${i}/0" alt="Armazón ${i + 1}" loading="lazy" />`}
+                  <div><strong>Armazón ${i + 1}</strong> · ${n} ${n === 1 ? "voto" : "votos"}${total ? ` (${Math.round((n / total) * 100)}%)` : ""}
+                    <div class="barra"><div style="width:${total ? Math.round((n / total) * 100) : 0}%"></div></div></div>
+                </div>`).join("")}
+              <p class="dato">${total} ${total === 1 ? "voto" : "votos"} en total</p>
+              ${premio}
+            </div>`;
+        }).join("");
+      } catch (e) {
+        panelEl.innerHTML = `<div class="card"><div class="estado error">${esc(e.message)}</div></div>`;
+      }
+    }
 
     document.getElementById("verificar").addEventListener("click", async () => {
       if (codigo.value.toUpperCase().replace(/[^A-Z0-9]/g, "").length !== 8) return error("El código tiene 8 letras o números.");
