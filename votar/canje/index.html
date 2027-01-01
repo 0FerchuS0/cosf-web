@@ -67,7 +67,7 @@
     function mostrar(d) {
       const esPremio = d.tipo === "premio";
       const base = esPremio ? `Premio: ${d.premio || "regalo"} para quien armó la votación`
-        : d.porcentaje ? `${d.porcentaje}% de descuento en lentes completos o lentes de contacto` : "Descuento de la promo";
+        : d.porcentaje ? `${d.porcentaje}% de descuento${d.aplicaA ? ` en ${d.aplicaA}` : ""}` : "Descuento de la promo";
       const textos = { valido: "✔ Código válido", usado: "✖ Ya se usó", vencido: "✖ Venció" };
       const progreso = !esPremio && d.comprasParaPremio
         ? `<p class="dato">Compras con códigos de esta votación: ${d.compras} de ${d.comprasParaPremio}.${d.compras >= d.comprasParaPremio ? " Quien armó la votación ya ganó su premio." : ""}</p>` : "";
@@ -80,7 +80,7 @@
         ${d.estado === "valido" && !esPremio && d.extraInstagram ? `
           <label class="check"><input type="checkbox" id="ig" /> Encontré su historia con @cosf_cde en los mensajes de Instagram (+${esc(d.extraInstagram)}%, total ${esc(d.total)}%)</label>` : ""}
         ${d.estado === "valido" ? `<button class="btn verde" id="usar">${esPremio ? "Entregar premio y marcar como usado" : "Marcar como usado"}</button>` : ""}
-        ${d.estado === "valido" && !esPremio ? `<p class="dato" style="margin-top:.6rem">Recordá: solo lentes completos o lentes de contacto, no se acumula con otras promos y va un solo código por compra.</p>` : ""}`;
+        ${d.estado === "valido" && !esPremio ? `<p class="dato" style="margin-top:.6rem">Recordá: ${d.aplicaA ? `solo ${esc(d.aplicaA)}, ` : ""}no se acumula con otras promos y va un solo código por compra.</p>` : ""}`;
       const usar = document.getElementById("usar");
       if (usar) usar.addEventListener("click", async () => {
         usar.disabled = true;
@@ -92,6 +92,8 @@
     function error(m) { res.hidden = false; res.innerHTML = `<div class="estado error">${esc(m)}</div>`; }
 
     document.getElementById("verificar").addEventListener("click", async () => {
+      if (codigo.value.toUpperCase().replace(/[^A-Z0-9]/g, "").length !== 8) return error("El código tiene 8 letras o números.");
+      if (!clave.value) return error("Escribí la clave del local.");
       try { mostrar(await pedir("GET")); } catch (e) { error(e.message); }
     });
     codigo.addEventListener("keydown", (e) => { if (e.key === "Enter") document.getElementById("verificar").click(); });

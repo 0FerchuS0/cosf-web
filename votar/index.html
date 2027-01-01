@@ -385,7 +385,9 @@
       }
 
       const mostrarResultados = Boolean(d.votos);
-      const tarjetas = d.opciones.map((_, op) => {
+      const tarjetas = d.fotosBorradas
+        ? `<div class="card"><p>Las fotos de esta votación ya se borraron, como se avisó al crearla.</p></div>`
+        : d.opciones.map((_, op) => {
         const votos = d.votos ? d.votos[op] : 0;
         const pct = total ? Math.round((votos / total) * 100) : 0;
         const clases = ["card", "opcion"];
@@ -439,7 +441,7 @@
             ${cupon.usado
               ? `<p class="cuenta centro">Este código ya se usó. ¡Gracias por venir!</p>`
               : `${condiciones(venceTexto)}
-                 <a class="btn btn-wa" href="${waLink(`Mi código de descuento de Centro Óptico Santa Fe: ${cupon.codigo}. Vale hasta el ${venceTexto} en lentes completos o lentes de contacto. Blas Garay 1149 c/ Avda. San José, Ciudad del Este.`)}" target="_blank" rel="noopener">Guardármelo en WhatsApp</a>`}
+                 <a class="btn btn-wa" href="${waLink(`Mi código de descuento de Centro Óptico Santa Fe: ${cupon.codigo}. Vale hasta el ${venceTexto}${b.aplicaA ? ` en ${b.aplicaA}` : ""}. Blas Garay 1149 c/ Avda. San José, Ciudad del Este.`)}" target="_blank" rel="noopener">Guardármelo en WhatsApp</a>`}
           ` : `
             <p style="margin:.4rem 0 .8rem">Gracias por ayudar a elegir. Tocá para ver tu premio.</p>
             <button class="destapar" id="destapar">Tocá para destapar</button>`}
@@ -522,7 +524,7 @@
 
       const borrar = app.querySelector("#borrar");
       if (borrar) borrar.addEventListener("click", async () => {
-        if (borrar.dataset.seguro !== "1") { borrar.dataset.seguro = "1"; borrar.textContent = "Tocá otra vez para borrar todo (no se puede deshacer)"; return; }
+        if (borrar.dataset.seguro !== "1") { borrar.dataset.seguro = "1"; borrar.textContent = "Tocá otra vez para borrar todo. No se puede deshacer y se pierde el avance del lente de sol."; return; }
         try {
           await api(`/${d.id}`, { method: "DELETE", headers: { "x-token": token } });
           localStorage.removeItem(claveToken(d.id));

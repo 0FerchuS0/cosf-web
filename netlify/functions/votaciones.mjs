@@ -28,8 +28,18 @@ function beneficio() {
     comprasParaPremio: num(configDescuento.comprasParaPremio, null),
     premioCreador: String(configDescuento.premioCreador || "").trim() || null,
     premioDias: num(configDescuento.premioVigenciaDias, 30),
+    aplicaA: String(configDescuento.aplicaA || "").trim() || null,
     condiciones: (configDescuento.condiciones || []).map(String),
   };
+}
+
+const MAX_CUPONES_POR_VOTACION = 300;
+
+// Vence al final del día (hora de Paraguay, UTC-3) después de los días indicados.
+function finDeDia(ahora, dias) {
+  const OFFSET = 3 * 60 * 60 * 1000;
+  const local = ahora + dias * DIA_MS - OFFSET;
+  return Math.floor(local / DIA_MS) * DIA_MS + DIA_MS - 1 + OFFSET;
 }
 
 function codigoCupon() {
@@ -40,15 +50,23 @@ function codigoCupon() {
 
 // Un cupón por celular y por votación; votar de nuevo devuelve el mismo.
 async function cuponDe(store, id, votante, crearSiFalta) {
-  const existente = await store.get(`v/${id}/cupon/${votante}`);
+  const clave = `v/${id}/cupon/${votante}`;
+  const existente = await store.get(clave);
   if (existente) return store.get(`cupon/${existente}`, { type: "json" });
   if (!crearSiFalta) return null;
+  const { blobs } = await store.list({ prefix: `v/${id}/cupon/` });
+  if (blobs.length >= MAX_CUPONES_POR_VOTACION) return null;
   const b = beneficio();
   const codigo = await codigoLibre(store);
+  // Reservar el código para este celular; si otro pedido llegó antes, usar el suyo.
+  const reserva = await store.set(clave, codigo, { onlyIfNew: true });
+  if (!reserva.modified) return cuponDe(store, id, votante, false);
   const ahora = Date.now();
-  const cupon = { tipo: "voto", codigo, votacion: id, creado: ahora, vence: ahora + b.dias * DIA_MS, usado: null, instagram: false };
+  const cupon = {
+    tipo: "voto", codigo, votacion: id, creado: ahora, vence: finDeDia(ahora, b.dias),
+    porcentaje: b.porcentaje, extraInstagram: b.extraInstagram, usado: null, instagram: false,
+  };
   await store.setJSON(`cupon/${codigo}`, cupon);
-  await store.set(`v/${id}/cupon/${votante}`, codigo);
   return cupon;
 }
 
@@ -64,18 +82,26 @@ async function comprasDe(store, id) {
   return blobs.length;
 }
 
-// Código del premio de quien armó la votación: se crea cuando llega a las compras necesarias.
-async function premioDe(store, meta, compras) {
+// Premio de quien armó la votación. Se guarda fuera de v/{id}/ para que siga valiendo
+// aunque se borren las fotos. Se crea una sola vez, en el canje que completa las compras.
+async function premioDe(store, id) {
+  const codigo = await store.get(`premio/${id}`);
+  return codigo ? store.get(`cupon/${codigo}`, { type: "json" }) : null;
+}
+
+async function crearPremioSiCorresponde(store, id) {
   const b = beneficio();
-  const existente = await store.get(`v/${meta.id}/premio`);
-  if (existente) return store.get(`cupon/${existente}`, { type: "json" });
-  if (!b.comprasParaPremio || !b.premioCreador || compras < b.comprasParaPremio) return null;
+  if (!b.comprasParaPremio || !b.premioCreador) return;
+  if ((await comprasDe(store, id)) < b.comprasParaPremio) return;
+  if (await store.getMetadata(`premio/${id}`)) return;
   const codigo = await codigoLibre(store);
+  const reserva = await store.set(`premio/${id}`, codigo, { onlyIfNew: true });
+  if (!reserva.modified) return;
   const ahora = Date.now();
-  const cupon = { tipo: "premio", codigo, votacion: meta.id, creado: ahora, vence: ahora + b.premioDias * DIA_MS, usado: null, instagram: false };
-  await store.setJSON(`cupon/${codigo}`, cupon);
-  await store.set(`v/${meta.id}/premio`, codigo);
-  return cupon;
+  await store.setJSON(`cupon/${codigo}`, {
+    tipo: "premio", codigo, votacion: id, creado: ahora, vence: finDeDia(ahora, b.premioDias),
+    premio: b.premioCreador, usado: null, instagram: false,
+  });
 }
 
 const cuponPublico = (c) => (c ? { codigo: c.codigo, vence: c.vence, usado: Boolean(c.usado) } : null);
@@ -236,6 +262,7 @@ async function ver(req, store, meta, url) {
     nombre: meta.nombre,
     opciones: meta.opciones,
     estado: !meta.publicada ? "borrador" : cerrada ? "cerrada" : "abierta",
+    fotosBorradas: Boolean(meta.fotosBorradas),
     cierra: meta.cierra,
     ahora,
     miVoto,
@@ -243,9 +270,8 @@ async function ver(req, store, meta, url) {
   };
   respuesta.beneficio = beneficio();
   if (esCreador && meta.publicada) {
-    const compras = await comprasDe(store, meta.id);
-    respuesta.compras = compras;
-    respuesta.premio = cuponPublico(await premioDe(store, meta, compras));
+    respuesta.compras = await comprasDe(store, meta.id);
+    respuesta.premio = cuponPublico(await premioDe(store, meta.id));
   }
   if (miVoto !== null) respuesta.miCupon = cuponPublico(await cuponDe(store, meta.id, votante, false));
   // Los resultados se ven al votar, al cerrar o si sos quien creó la votación.
@@ -279,8 +305,9 @@ async function canje(req, store, partes, contexto) {
   if (!iguales(req.headers.get("x-clave") || "", claveReal)) return error("Clave del local incorrecta.", 401);
   const codigo = String(partes[0] || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
   if (!CUPON_RE.test(codigo)) return error("El código tiene 8 letras o números.");
-  const cupon = await store.get(`cupon/${codigo}`, { type: "json" });
-  if (!cupon) return error("Ese código no existe.", 404);
+  const leido = await store.getWithMetadata(`cupon/${codigo}`, { type: "json" });
+  if (!leido || !leido.data) return error("Ese código no existe.", 404);
+  const cupon = leido.data;
   const b = beneficio();
   if (req.method === "POST" && partes[1] === "usar") {
     if (cupon.usado) return error("Ese código ya se usó.", 409);
@@ -289,8 +316,13 @@ async function canje(req, store, partes, contexto) {
     try { datos = await req.json(); } catch {}
     cupon.usado = Date.now();
     cupon.instagram = cupon.tipo !== "premio" && Boolean(datos.instagram);
-    await store.setJSON(`cupon/${codigo}`, cupon);
-    if (cupon.tipo !== "premio") await store.set(`canjes/${cupon.votacion}/${codigo}`, String(cupon.usado));
+    // Solo se marca si nadie lo marcó mientras tanto (otro equipo a la vez).
+    const escrito = await store.setJSON(`cupon/${codigo}`, cupon, { onlyIfMatch: leido.etag });
+    if (!escrito.modified) return error("Ese código ya se usó.", 409);
+    if (cupon.tipo !== "premio") {
+      await store.set(`canjes/${cupon.votacion}/${codigo}`, String(cupon.usado));
+      await crearPremioSiCorresponde(store, cupon.votacion);
+    }
   } else if (req.method !== "GET") {
     return error("Método no permitido.", 405);
   }
@@ -298,16 +330,17 @@ async function canje(req, store, partes, contexto) {
   return json({
     codigo,
     tipo: cupon.tipo || "voto",
-    premio: cupon.tipo === "premio" ? b.premioCreador : null,
+    premio: cupon.tipo === "premio" ? cupon.premio || b.premioCreador : null,
+    aplicaA: b.aplicaA,
     compras,
     comprasParaPremio: b.comprasParaPremio,
     estado: cupon.usado ? "usado" : Date.now() > cupon.vence ? "vencido" : "valido",
     vence: cupon.vence,
     usado: cupon.usado,
     instagram: cupon.instagram,
-    porcentaje: b.porcentaje,
-    extraInstagram: b.extraInstagram,
-    total: b.total,
+    porcentaje: cupon.porcentaje ?? b.porcentaje,
+    extraInstagram: cupon.extraInstagram ?? b.extraInstagram,
+    total: ((cupon.porcentaje ?? b.porcentaje) || 0) + ((cupon.extraInstagram ?? b.extraInstagram) || 0) || null,
   });
 }
 

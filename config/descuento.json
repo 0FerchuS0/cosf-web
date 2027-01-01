@@ -1,11 +1,12 @@
 {
-  "_LEEME": "Textos y números del descuento de /votar/. Podés cambiar cualquier valor. En los textos, {porcentaje}, {extra}, {total}, {dias}, {vence}, {compras} y {premio} se reemplazan solos.",
+  "_LEEME": "Textos y números del descuento de /votar/. Podés cambiar cualquier valor; el cambio se aplica al publicar de nuevo la web y no cambia los códigos ya entregados. En los textos, {porcentaje}, {extra}, {total}, {dias}, {vence}, {compras} y {premio} se reemplazan solos.",
   "porcentaje": 5,
   "extraInstagramPorcentaje": 10,
   "vigenciaDias": 15,
   "comprasParaPremio": 5,
   "premioCreador": "un lente de sol",
   "premioVigenciaDias": 30,
+  "aplicaA": "lentes completos (armazón + cristales) o lentes de contacto",
   "condiciones": [
     "Vale {porcentaje}% en lentes completos (armazón + cristales) o en lentes de contacto. No vale para lentes de sol ni para armazón solo.",
     "Usalo hasta el {vence} ({dias} días). Un solo uso, solo en el local de Centro Óptico Santa Fe.",
