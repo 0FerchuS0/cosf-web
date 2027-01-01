@@ -72,10 +72,13 @@ async function contarVotos(store, id, opciones) {
   return conteo;
 }
 
-async function crear(req, store) {
+// Código fijo solo para las vistas previas y la prueba local, que usan una tienda aparte.
+const CODIGO_DE_PRUEBA = "prueba-cosf";
+
+async function crear(req, store, contexto) {
   let datos;
   try { datos = await req.json(); } catch { return error("Datos inválidos."); }
-  const codigoReal = Netlify.env.get("VOTACION_CODIGO");
+  const codigoReal = Netlify.env.get("VOTACION_CODIGO") || (CONTEXTOS_DE_PRUEBA.has(contexto) ? CODIGO_DE_PRUEBA : "");
   if (!codigoReal) return error("La creación de votaciones todavía no está habilitada.", 503);
   if (!iguales(String(datos.codigo || ""), codigoReal)) {
     return error("Este link no sirve para crear votaciones. Escaneá el QR del mostrador.", 403);
@@ -206,7 +209,7 @@ export default async (req, context) => {
   const store = tienda(context?.deploy?.context);
   try {
     if (partes.length === 0) {
-      return req.method === "POST" ? crear(req, store) : error("Método no permitido.", 405);
+      return req.method === "POST" ? crear(req, store, context?.deploy?.context) : error("Método no permitido.", 405);
     }
     const meta = await leerMeta(store, partes[0]);
     if (!meta) return error("No encontramos esta votación. Puede que ya se haya borrado.", 404);
