@@ -20,6 +20,7 @@
     .btn { display: block; width: 100%; min-height: 52px; border: 0; border-radius: 12px; font-size: 1.05rem; font-weight: 700; cursor: pointer; font-family: inherit; background: var(--blue); color: #fff; }
     .btn.verde { background: var(--green); margin-top: .75rem; }
     .btn[disabled] { opacity: .5; }
+    .btn.btn-borde { background: #fff; color: var(--red); border: 2px solid var(--red); margin-top: .75rem; min-height: 46px; font-size: 1rem; }
     .check { display: flex; gap: .6rem; align-items: center; margin-top: .75rem; }
     .check input { width: 22px; height: 22px; }
     .estado { font-size: 1.3rem; font-weight: 800; margin-bottom: .4rem; }
@@ -178,12 +179,33 @@
                 </div>`).join("")}
               <p class="dato">${total} ${total === 1 ? "voto" : "votos"} en total</p>
               ${premio}
+              ${v.estado === "abierta" ? `<button class="btn btn-borde" data-cerrar="${esc(v.id)}">Cerrar votación ahora</button>` : ""}
             </div>`;
         }).join("");
       } catch (e) {
         panelEl.innerHTML = `<div class="card"><div class="estado error">${esc(e.message)}</div></div>`;
       }
     }
+
+    // Cerrar una votación desde el local: dos toques para evitar errores.
+    panelEl.addEventListener("click", async (e) => {
+      const b = e.target.closest && e.target.closest("[data-cerrar]");
+      if (!b) return;
+      if (b.dataset.seguro !== "1") { b.dataset.seguro = "1"; b.textContent = "Tocá otra vez para cerrar. Nadie más va a poder votar."; return; }
+      b.disabled = true; b.textContent = "Cerrando…";
+      try {
+        const r = await fetch(`/api/votaciones/${b.dataset.cerrar}/cerrar`, { method: "POST", headers: { "x-clave": clave.value } });
+        let d = {};
+        try { d = await r.json(); } catch {}
+        if (r.status === 401) olvidarClave();
+        if (!r.ok) throw new Error(d.error || "No se pudo conectar.");
+        await cargarPanel();
+      } catch (err) {
+        b.disabled = false; b.dataset.seguro = ""; b.textContent = "Cerrar votación ahora";
+        if (b.nextElementSibling && b.nextElementSibling.classList.contains("error")) b.nextElementSibling.remove();
+        const m = document.createElement("div"); m.className = "estado error"; m.textContent = err.message; b.after(m);
+      }
+    });
 
     document.getElementById("verificar").addEventListener("click", async () => {
       if (codigo.value.toUpperCase().replace(/[^A-Z0-9]/g, "").length !== 8) return error("El código tiene 8 letras o números.");

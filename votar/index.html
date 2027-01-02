@@ -634,8 +634,8 @@
       if (d.estado === "cerrada") {
         const titulo = gana.length === 0 ? "La votación cerró sin votos" : gana.length === 1 ? `¡Ganó el armazón ${gana[0] + 1}!` : `Empate entre los armazones ${gana.map((g) => g + 1).join(" y ")}`;
         cabecera = total === 0
-          ? `<div class="centro"><h1>${titulo}</h1><p class="sub">Nadie llegó a votar en las 24 horas.</p></div>`
-          : `<div class="centro"><div class="grande" aria-hidden="true">🏆</div><h1>${titulo}</h1><p class="sub">${nombre ? `Así votaron por ${nombre}. ` : ""}${total} ${total === 1 ? "voto" : "votos"} en total.</p></div>`;
+          ? `<div class="centro"><h1>${titulo}</h1><p class="sub">Nadie llegó a votar.</p></div>`
+          : `<div class="centro" id="trofeo"><div class="grande" aria-hidden="true">🏆</div><h1>${titulo}</h1><p class="sub">${nombre ? `Así votaron por ${nombre}. ` : ""}${total} ${total === 1 ? "voto" : "votos"} en total.</p></div>`;
       } else {
         cabecera = `
           <h1>${d.esCreador ? "Tu votación" : nombre ? `Ayudá a ${nombre} a elegir sus lentes` : "¿Cuál le queda mejor?"}</h1>
@@ -745,6 +745,12 @@
         ${bloqueCreadorPremio}
         <div id="msg"></div>
         <div id="opciones" ${mostrarResultados && !puedeVotar && !d.fotosBorradas ? "data-ranking" : ""}>${tarjetas}</div>
+        ${d.esCreador && d.estado === "abierta" ? `
+          <div class="card">
+            <h2>¿Ya decidiste?</h2>
+            <p class="cuenta" style="margin:.3rem 0 .7rem">Cerrá la votación ahora y mirá el ganador. Si no, se cierra sola a las 24 horas.</p>
+            <button class="btn btn-azul" id="cerrarVotacion">Cerrar votación y ver el ganador</button>
+          </div>` : ""}
         ${bloqueSolar}
         ${bloqueCompartirResultado}
         ${d.estado === "abierta" && d.votos ? `<div class="card centro" id="pausa" hidden><p style="margin-bottom:.6rem">Pausamos la actualización porque no hubo votos nuevos en 10 minutos.</p><button class="btn btn-borde" id="seguir">Seguir en vivo</button></div>` : ""}
@@ -778,6 +784,8 @@
           const p = document.getElementById("premio");
           if (p && p.scrollIntoView) p.scrollIntoView({ behavior: "smooth", block: "center" });
         } catch (e) {
+          festejo = null;
+          if (/ya cerró/.test(e.message)) return cargarVotacion(d.id);
           app.querySelector("#msg").innerHTML = `<div class="error">${esc(e.message)}</div>`;
           app.querySelectorAll("[data-votar]").forEach((x) => (x.disabled = false));
         }
@@ -851,6 +859,21 @@
         });
       }
 
+      const cerrarBtn = app.querySelector("#cerrarVotacion");
+      if (cerrarBtn) cerrarBtn.addEventListener("click", async () => {
+        if (cerrarBtn.dataset.seguro !== "1") { cerrarBtn.dataset.seguro = "1"; cerrarBtn.textContent = "Tocá otra vez para cerrar. Nadie más va a poder votar."; return; }
+        cerrarBtn.disabled = true; cerrarBtn.textContent = "Cerrando…";
+        try {
+          frenarTodo();
+          await api(`/${d.id}/cerrar`, { method: "POST", headers: { "x-token": token } });
+          await cargarVotacion(d.id);
+          window.scrollTo && window.scrollTo({ top: 0, behavior: "smooth" });
+        } catch (e) {
+          vistaVotacion(d, token, false); // rearma el reloj y el sondeo
+          app.querySelector("#msg").innerHTML = `<div class="error">${esc(e.message)}</div>`;
+        }
+      });
+
       const seguir = app.querySelector("#seguir");
       if (seguir) seguir.addEventListener("click", () => cargarVotacion(d.id));
 
@@ -903,6 +926,12 @@
         const cod = app.querySelector("#premio .codigo");
         if (cod && !sinMovimiento()) cod.classList.add("da-vuelta");
         confeti(cod, 50);
+      }
+      // Ganador: festejo una vez por celular al ver el resultado final.
+      if (d.estado === "cerrada" && gana.length && localStorage.getItem(`cosf-cierre-festejado-${d.id}`) !== "1") {
+        localStorage.setItem(`cosf-cierre-festejado-${d.id}`, "1");
+        saltar(app.querySelector("#trofeo"));
+        confeti(app.querySelector("#trofeo"), 100);
       }
       if (d.esCreador && d.premio && localStorage.getItem(`cosf-premio-festejado-${d.id}`) !== "1") {
         localStorage.setItem(`cosf-premio-festejado-${d.id}`, "1");

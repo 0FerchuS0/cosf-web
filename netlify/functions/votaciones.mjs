@@ -249,6 +249,26 @@ async function publicar(req, store, meta) {
   return json({ ok: true, cierra: meta.cierra });
 }
 
+// Cerrar antes de las 24 h: lo puede hacer quien armó la votación (su token) o el local (su clave).
+async function cerrar(req, store, meta, contexto) {
+  if (req.headers.get("x-clave") !== null) {
+    const fallo = revisarClave(req, contexto);
+    if (fallo) return fallo;
+  } else if (!(await tokenValido(meta, req))) {
+    return error("No autorizado.", 401);
+  }
+  const leido = await store.getWithMetadata(`v/${meta.id}/meta`, { type: "json" });
+  const actual = leido && leido.data;
+  if (!actual || !actual.publicada) return error("La votación todavía no está abierta.", 409);
+  const ahora = Date.now();
+  if (ahora >= actual.cierra) return json({ ok: true, cierra: actual.cierra });
+  actual.cierra = ahora;
+  actual.cerradaPor = req.headers.get("x-clave") !== null ? "local" : "creador";
+  const escrito = await store.setJSON(`v/${meta.id}/meta`, actual, { onlyIfMatch: leido.etag });
+  if (!escrito.modified) return error("No se pudo cerrar. Probá de nuevo.", 409);
+  return json({ ok: true, cierra: ahora });
+}
+
 async function ver(req, store, meta, url, contexto) {
   const ahora = Date.now();
   const cerrada = Boolean(meta.cierra && ahora >= meta.cierra);
@@ -470,6 +490,7 @@ export default async (req, context) => {
     if (partes.length === 2 && req.method === "POST") {
       if (partes[1] === "voto") return votar(req, store, meta);
       if (partes[1] === "publicar") return publicar(req, store, meta);
+      if (partes[1] === "cerrar") return cerrar(req, store, meta, context?.deploy?.context);
     }
     if (partes.length === 2 && partes[1] === "simular") {
       return simular(req, store, meta, context?.deploy?.context);
