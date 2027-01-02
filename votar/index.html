@@ -82,6 +82,12 @@
     .progreso { height: 10px; background: var(--gray-200); border-radius: 5px; overflow: hidden; margin: .75rem 0; }
     .progreso div { height: 100%; width: 0; background: var(--blue); transition: width .3s; }
     .premio { background: linear-gradient(135deg, #fff7e0, #fff); border: 2px solid #d4a017; }
+    .compartir-voto { background: var(--blue-light); border-radius: 12px; padding: .9rem; margin: .9rem 0; }
+    .compartir-voto h3 { font-size: 1.05rem; color: var(--blue-dark); }
+    .compartir-voto p { margin: .25rem 0 .7rem; }
+    .compartir-voto img { width: 45%; margin: 0 auto .7rem; border-radius: 10px; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
+    .pasos-compartir { margin: .6rem 0 0 1.1rem; font-size: .9rem; color: var(--gray-600); }
+    .pasos-compartir li { margin-bottom: .35rem; }
     .destapar { width: 100%; min-height: 120px; border: 2px dashed #d4a017; border-radius: 12px; background: repeating-linear-gradient(45deg, #f5d76e, #f5d76e 12px, #f0c93a 12px, #f0c93a 24px); color: #5a4300; font-size: 1.15rem; font-weight: 800; cursor: pointer; font-family: inherit; }
     .codigo { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 2rem; font-weight: 800; letter-spacing: .18em; text-align: center; color: var(--blue-dark); background: #fff; border: 2px solid var(--blue); border-radius: 12px; padding: .6rem; margin: .6rem 0; animation: aparece .45s ease; }
     @keyframes aparece { from { transform: scale(.6) rotate(-4deg); opacity: 0; } to { transform: none; opacity: 1; } }
@@ -131,6 +137,87 @@
     const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
     const linkVotacion = (id) => `${location.origin}/votar/?v=${id}`;
     const waLink = (texto, numero = "") => `https://wa.me/${numero}?text=${encodeURIComponent(texto)}`;
+
+    // Imagen para compartir el voto en estados e historias (1080×1920). Se arma una vez por votación y voto.
+    let imagenVoto = null;
+    const cargarImagen = (src) => new Promise((ok, mal) => {
+      const i = new Image(), t = setTimeout(() => mal(new Error("tiempo")), 8000);
+      i.onload = () => { clearTimeout(t); ok(i); }; i.onerror = (e) => { clearTimeout(t); mal(e); }; i.src = src;
+    });
+    function lineas(ctx, texto, ancho) {
+      const palabras = String(texto).split(/\s+/), salida = [];
+      let actual = "";
+      for (const w of palabras) {
+        const prueba = actual ? `${actual} ${w}` : w;
+        if (ctx.measureText(prueba).width > ancho && actual) { salida.push(actual); actual = w; } else actual = prueba;
+      }
+      if (actual) salida.push(actual);
+      return salida.slice(0, 2);
+    }
+    function redondeado(ctx, x, y, w, h, r) {
+      ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+    }
+    function armarImagenVoto(d) {
+      const clave = `${d.id}-${d.miVoto}`;
+      if (imagenVoto && imagenVoto.clave === clave) return imagenVoto.promesa;
+      const actual = { clave };
+      actual.promesa = dibujarVoto(d).then((r) => {
+        if (!r.conFoto && !d.fotosBorradas && imagenVoto === actual) imagenVoto = null; // reintenta la foto en el próximo render
+        return r;
+      }, (e) => { if (imagenVoto === actual) imagenVoto = null; throw e; });
+      imagenVoto = actual;
+      return actual.promesa;
+    }
+    async function dibujarVoto(d) {
+      const [rLogo, rFoto] = await Promise.allSettled([
+        cargarImagen("/assets/logo_header.png"),
+        d.fotosBorradas ? Promise.reject(new Error("borradas")) : cargarImagen(`${API}/${d.id}/fotos/${d.miVoto}/0`),
+      ]);
+      const W = 1080, H = 1920, c = document.createElement("canvas");
+      c.width = W; c.height = H;
+      const ctx = c.getContext("2d");
+      const fondo = ctx.createLinearGradient(0, 0, 0, H);
+      fondo.addColorStop(0, "#1B4F9C"); fondo.addColorStop(1, "#0e2f61");
+      ctx.fillStyle = fondo; ctx.fillRect(0, 0, W, H);
+      const letra = (peso, px) => `${peso} ${px}px Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
+      ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+
+      ctx.fillStyle = "#fff"; redondeado(ctx, 140, 80, 800, 200, 28); ctx.fill();
+      if (rLogo.status === "fulfilled") {
+        const logo = rLogo.value, e = Math.min(740 / logo.width, 170 / logo.height), lw = logo.width * e, lh = logo.height * e;
+        ctx.drawImage(logo, (W - lw) / 2, 80 + (200 - lh) / 2, lw, lh);
+      } else { ctx.fillStyle = "#1B4F9C"; ctx.font = letra(800, 64); ctx.fillText("Centro Óptico Santa Fe", W / 2, 205); }
+
+      ctx.fillStyle = "#fff"; ctx.font = letra(800, 82); ctx.fillText("¡Voté por este armazón!", W / 2, 400);
+      ctx.font = letra(500, 46); ctx.fillStyle = "#dbe7fb";
+      const sub = d.nombre ? `Ayudé a ${d.nombre} a elegir sus lentes` : "Ayudé a elegir lentes";
+      lineas(ctx, sub, 940).forEach((l, i) => ctx.fillText(l, W / 2, 464 + i * 54));
+
+      const fx = 110, fy = 570, fw = 860, fh = 960;
+      ctx.fillStyle = "#fff"; redondeado(ctx, fx - 14, fy - 14, fw + 28, fh + 28, 40); ctx.fill();
+      const foto = rFoto.status === "fulfilled" ? rFoto.value : null;
+      ctx.save(); redondeado(ctx, fx, fy, fw, fh, 30); ctx.clip();
+      if (foto) {
+        const e = Math.max(fw / foto.width, fh / foto.height), w = foto.width * e, h = foto.height * e;
+        ctx.drawImage(foto, fx + (fw - w) / 2, fy + (fh - h) / 2, w, h);
+      } else {
+        ctx.fillStyle = "#e8f0fb"; ctx.fillRect(fx, fy, fw, fh);
+        ctx.fillStyle = "#1B4F9C"; ctx.font = letra(800, 120); ctx.fillText(`Armazón ${d.miVoto + 1}`, W / 2, fy + fh / 2 + 40);
+      }
+      ctx.restore();
+
+      ctx.fillStyle = "#f5c542"; redondeado(ctx, 190, 1600, 700, 130, 65); ctx.fill();
+      ctx.fillStyle = "#0e2f61"; ctx.font = letra(800, 84); ctx.fillText("@cosf_cde", W / 2, 1693);
+      ctx.fillStyle = "#fff"; ctx.font = letra(500, 42); ctx.fillText("Votá vos también en centroopticosantafe.com", W / 2, 1810);
+
+      // dataURL (no blob:) para que el toque largo sobre la imagen permita guardarla también en navegadores internos.
+      const url = c.toDataURL("image/jpeg", 0.88);
+      const bin = atob(url.split(",")[1]), bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const file = new File([bytes], "mi-voto-cosf.jpg", { type: "image/jpeg" });
+      return { file, url, conFoto: Boolean(foto) };
+    }
 
     function votanteId() {
       let v = localStorage.getItem("cosf-votante");
@@ -207,7 +294,7 @@
           ${puedeAgregar ? `<button class="btn btn-borde" id="agregar">+ Agregar otro armazón</button>` : ""}
           <label class="check" style="margin-top:1rem">
             <input type="checkbox" id="permiso" ${estado.permiso ? "checked" : ""} />
-            <span>Acepto que estas fotos las vea quien tenga el link y que se borren solas a los 30 días.</span>
+            <span>Acepto que estas fotos las vea quien tenga el link, que quien vote pueda compartir su voto con la foto en su estado o historia, y que se borren solas a los 30 días.</span>
           </label>
           <button class="btn btn-azul" id="crear">Crear votación</button>
           <p class="pie">Centro Óptico Santa Fe · Ciudad del Este</p>`;
@@ -535,15 +622,29 @@
       const textoDescuento = b.porcentaje ? `${b.porcentaje}% de descuento` : "un descuento";
       const destapado = cupon && localStorage.getItem(`cosf-cupon-visto-${cupon.codigo}`) === "1";
       const venceTexto = cupon ? fechaLarga(cupon.vence) : "";
+      const puedeCompartir = cupon && !d.esCreador && !cupon.usado && d.miVoto !== null && b.extraInstagram;
+      const bloqueCompartirVoto = puedeCompartir ? `
+        <div class="compartir-voto">
+          <h3>Sumá ${esc(b.extraInstagram)}% más${b.total ? ` y llegá a ${esc(b.total)}%` : ""}</h3>
+          <p>Compartí tu voto en tu estado de WhatsApp o en una historia de Instagram.</p>
+          <img id="imgVoto" alt="Imagen de tu voto para compartir" hidden />
+          <button class="btn btn-azul" id="compartirVoto" disabled>Armando tu imagen…</button>
+          <p class="cuenta" id="compartirEstado" role="status"></p>
+          <ul class="pasos-compartir">
+            <li><strong>Instagram:</strong> al subir la historia, tocá el sticker de mención y elegí <strong>@cosf_cde</strong>. La mención se agrega en Instagram, la página no puede ponerla sola.</li>
+            <li><strong>WhatsApp:</strong> subila a tu estado. Cuando vengas al local, mostranos el estado en tu celular.</li>
+          </ul>
+        </div>` : "";
       const bloquePremio = cupon ? `
         <div class="card premio" id="premio">
           <h2>🎁 Tu premio por votar</h2>
           ${destapado || cupon.usado ? `
-            <p style="margin-top:.4rem">Ganaste <strong>${textoDescuento}</strong> en Centro Óptico Santa Fe${b.total && b.extraInstagram ? `, y podés llegar a <strong>${b.total}%</strong> con Instagram` : ""}.</p>
+            <p style="margin-top:.4rem">Ganaste <strong>${textoDescuento}</strong> en Centro Óptico Santa Fe.</p>
             <div class="codigo" aria-label="Tu código">${esc(cupon.codigo)}</div>
             ${cupon.usado
               ? `<p class="cuenta centro">Este código ya se usó. ¡Gracias por venir!</p>`
-              : `${condiciones(venceTexto)}
+              : `${bloqueCompartirVoto}
+                 ${condiciones(venceTexto)}
                  <a class="btn btn-wa" href="${waLink(`Mi código de descuento de Centro Óptico Santa Fe: ${cupon.codigo}. Vale hasta el ${venceTexto}${b.aplicaA ? ` en ${b.aplicaA}` : ""}. Blas Garay 1149 c/ Avda. San José, Ciudad del Este.`)}" target="_blank" rel="noopener">Guardármelo en WhatsApp</a>`}
           ` : `
             <p style="margin:.4rem 0 .8rem">Gracias por ayudar a elegir. Tocá para ver tu premio.</p>
@@ -565,15 +666,11 @@
             <p class="cuenta">${compras} de ${meta5} compras</p>`}
         </div>` : "";
 
-      const lineaAyuda = !d.esCreador && d.estado === "abierta" && meta5 && premioTxt && d.nombre
-        ? `<p class="cuenta" style="margin:-.4rem 0 1rem">Si comprás con tu código, ayudás a ${nombre} a ganarse ${esc(premioTxt)}.</p>` : "";
-
       app.innerHTML = `
         ${cabecera}
         ${d.estado === "abierta" ? bloqueCreador : ""}
         ${avisoVoto}
         ${bloquePremio}
-        ${lineaAyuda}
         ${bloqueCreadorPremio}
         <div id="msg"></div>
         <div id="opciones" ${mostrarResultados && !puedeVotar && !d.fotosBorradas ? "data-ranking" : ""}>${tarjetas}</div>
@@ -633,6 +730,39 @@
       });
       const compartir = app.querySelector("#compartir");
       if (compartir) compartir.addEventListener("click", () => navigator.share({ title: "¿Cuál me queda mejor?", text: textoCompartir }).catch(() => {}));
+
+      const btnVoto = app.querySelector("#compartirVoto");
+      if (btnVoto) {
+        const estadoVoto = app.querySelector("#compartirEstado"), imgVoto = app.querySelector("#imgVoto");
+        const textoVoto = `¡Voté en la votación de lentes${d.nombre ? ` de ${d.nombre}` : ""} en @cosf_cde (Centro Óptico Santa Fe) 🤓! Votá vos también: ${link}`;
+        let lista = null;
+        armarImagenVoto(d).then((r) => {
+          lista = r;
+          imgVoto.src = r.url; imgVoto.hidden = false;
+          btnVoto.disabled = false; btnVoto.textContent = "📲 Compartir mi voto";
+        }).catch(() => { btnVoto.disabled = false; btnVoto.textContent = "📲 Compartir mi voto"; });
+        const descargar = async () => {
+          if (lista) {
+            const a = document.createElement("a");
+            a.href = lista.url; a.download = "mi-voto-cosf.jpg";
+            document.body.appendChild(a); a.click(); a.remove();
+          }
+          let copiado = false;
+          try { await navigator.clipboard.writeText(textoVoto); copiado = true; } catch { copiado = false; }
+          estadoVoto.textContent = lista
+            ? `Guardamos la imagen${copiado ? " y copiamos el texto" : ""}. Si no se guardó, mantené apretada la imagen de arriba o abrí el link en Chrome o Safari. Después subila a tu estado o historia.`
+            : `No pudimos armar la imagen.${copiado ? " Copiamos el texto." : ""} Sacale captura a tu voto y subila a tu estado o historia.`;
+        };
+        btnVoto.addEventListener("click", async () => {
+          estadoVoto.textContent = "";
+          const archivos = lista ? [lista.file] : [];
+          if (archivos.length && navigator.canShare && navigator.canShare({ files: archivos })) {
+            try { await navigator.share({ files: archivos, text: textoVoto }); estadoVoto.textContent = "¡Listo! Acordate de mencionar a @cosf_cde en Instagram."; return; }
+            catch (e) { if (e && e.name === "AbortError") return; }
+          }
+          await descargar();
+        });
+      }
 
       const seguir = app.querySelector("#seguir");
       if (seguir) seguir.addEventListener("click", () => cargarVotacion(d.id));

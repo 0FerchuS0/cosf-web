@@ -98,10 +98,10 @@
       res.innerHTML = `
         <div class="estado ${d.estado}">${textos[d.estado] || esc(d.estado)}</div>
         <p><strong>${esc(d.codigo)}</strong> · ${esc(base)}</p>
-        <p class="dato">Vence el ${fecha(d.vence)}${d.usado ? ` · Usado el ${fecha(d.usado)}${d.instagram ? ` con extra de Instagram (${d.total}% en total)` : ""}` : ""}</p>
+        <p class="dato">Vence el ${fecha(d.vence)}${d.usado ? ` · Usado el ${fecha(d.usado)}${d.instagram ? ` con extra por compartir (${d.total}% en total)` : ""}` : ""}</p>
         ${progreso}
         ${d.estado === "valido" && !esPremio && d.extraInstagram ? `
-          <label class="check"><input type="checkbox" id="ig" /> Encontré su historia con @cosf_cde en los mensajes de Instagram (+${esc(d.extraInstagram)}%, total ${esc(d.total)}%)</label>` : ""}
+          <label class="check"><input type="checkbox" id="ig" /> Me mostró su voto compartido en su estado de WhatsApp o en su historia de Instagram con @cosf_cde (+${esc(d.extraInstagram)}%, total ${esc(d.total)}%)</label>` : ""}
         ${d.estado === "valido" ? `<button class="btn verde" id="usar">${esPremio ? "Entregar premio y marcar como usado" : "Marcar como usado"}</button>` : ""}
         ${d.estado === "valido" && !esPremio ? `<p class="dato" style="margin-top:.6rem">Recordá: ${d.aplicaA ? `solo ${esc(d.aplicaA)}, ` : ""}no se acumula con otras promos y va un solo código por compra.</p>` : ""}`;
       const usar = document.getElementById("usar");
