@@ -89,6 +89,9 @@
     .condiciones { background: #fff; border: 1px solid #e5d29a; border-radius: 10px; padding: .7rem .8rem; margin: .6rem 0 .9rem; font-size: .92rem; }
     .condiciones ul { margin: .35rem 0 0 1.1rem; }
     .condiciones li { margin-bottom: .3rem; }
+    .puesto { display: inline-block; min-width: 2.3rem; text-align: center; border-radius: 999px; padding: .1rem .5rem; margin-right: .45rem; font-size: .95rem; font-weight: 800; color: #fff; background: #94a3b8; }
+    .puesto.p1 { background: #d4a017; } .puesto.p2 { background: #8d99a6; } .puesto.p3 { background: #b87333; }
+    .opcion.r1 { border: 3px solid #d4a017; } .opcion.r2 { border: 3px solid #8d99a6; } .opcion.r3 { border: 3px solid #b87333; }
     .oculto { display: none !important; }
     .centro { text-align: center; }
     .grande { font-size: 3rem; line-height: 1; margin-bottom: .5rem; }
@@ -313,11 +316,23 @@
     let sondeo = null;
 
     // Resultados en vivo: cada 5 segundos, mientras la página está a la vista y la votación sigue abierta.
+    // Si pasan 10 minutos sin votos nuevos, se pausa y aparece un botón para seguir.
+    function frenarTodo() { clearInterval(reloj); clearInterval(sondeo); }
+
     function seguirResultados(d, token) {
       clearInterval(sondeo);
       if (d.estado !== "abierta" || !d.votos) return;
+      let enCurso = false;
+      let ultimoCambio = Date.now();
       sondeo = setInterval(async () => {
-        if (document.visibilityState === "hidden") return;
+        if (document.visibilityState === "hidden" || enCurso) return;
+        if (Date.now() - ultimoCambio > 10 * 60 * 1000) {
+          clearInterval(sondeo);
+          const aviso = document.getElementById("pausa");
+          if (aviso) aviso.hidden = false;
+          return;
+        }
+        enCurso = true;
         try {
           const nuevo = await api(`/${d.id}?votante=${votanteId()}`, { headers: token ? { "x-token": token } : {} });
           if (nuevo.estado !== "abierta" || nuevo.compras !== d.compras || Boolean(nuevo.premio) !== Boolean(d.premio)) {
@@ -325,18 +340,63 @@
             vistaVotacion(nuevo, token, false);
             return;
           }
-          if (!nuevo.votos) return;
-          const total = nuevo.votos.reduce((a, b) => a + b, 0);
-          nuevo.votos.forEach((n, op) => {
-            const pct = total ? Math.round((n / total) * 100) : 0;
-            const barra = app.querySelector(`[data-barra="${op}"]`);
-            const cuenta = app.querySelector(`[data-cuenta="${op}"]`);
-            if (barra) barra.style.width = `${pct}%`;
-            if (cuenta) cuenta.textContent = textoVotos(n, pct);
-          });
-          d.votos = nuevo.votos;
-        } catch {}
+          if (nuevo.votos && pintarVotos(nuevo.votos, d)) ultimoCambio = Date.now();
+        } catch {
+        } finally {
+          enCurso = false;
+        }
       }, 5000);
+    }
+
+    // Ranking: ordena los armazones de más a menos votos, con puesto y color (empates comparten puesto).
+    // Al cambiar de lugar, cada tarjeta se desliza a su nueva posición.
+    function ordenarRanking(votos, animar) {
+      const cont = app.querySelector("#opciones[data-ranking]");
+      if (!cont || !votos) return;
+      const tarjetas = [...cont.querySelectorAll("[data-op]")];
+      const hayVotos = votos.some((n) => n > 0);
+      const antes = new Map(tarjetas.map((t) => [t, t.getBoundingClientRect().top]));
+      const orden = [...tarjetas].sort((a, b) => (votos[b.dataset.op] - votos[a.dataset.op]) || (a.dataset.op - b.dataset.op));
+      orden.forEach((t) => {
+        const op = Number(t.dataset.op);
+        const puesto = 1 + votos.filter((n) => n > votos[op]).length;
+        const chip = t.querySelector("[data-puesto]");
+        t.classList.remove("r1", "r2", "r3");
+        if (chip) {
+          chip.hidden = !hayVotos;
+          chip.className = `puesto ${puesto <= 3 ? `p${puesto}` : ""}`;
+          chip.textContent = `${puesto}°`;
+        }
+        if (hayVotos && puesto <= 3) t.classList.add(`r${puesto}`);
+        cont.appendChild(t);
+      });
+      if (!animar || (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches)) return;
+      orden.forEach((t) => {
+        const dy = antes.get(t) - t.getBoundingClientRect().top;
+        if (!dy) return;
+        t.style.transition = "none";
+        t.style.transform = `translateY(${dy}px)`;
+        requestAnimationFrame(() => {
+          t.style.transition = "transform .6s ease";
+          t.style.transform = "";
+        });
+      });
+    }
+
+    // Actualiza barras y números sin redibujar la página. Devuelve true si algo cambió.
+    function pintarVotos(votos, d) {
+      const cambio = !d.votos || votos.some((n, i) => n !== d.votos[i]);
+      const total = votos.reduce((x, y) => x + y, 0);
+      votos.forEach((n, op) => {
+        const pct = total ? Math.round((n / total) * 100) : 0;
+        const barra = app.querySelector(`[data-barra="${op}"]`);
+        const cuenta = app.querySelector(`[data-cuenta="${op}"]`);
+        if (barra) barra.style.width = `${pct}%`;
+        if (cuenta) cuenta.textContent = textoVotos(n, pct);
+      });
+      d.votos = votos;
+      if (cambio) ordenarRanking(votos, true);
+      return cambio;
     }
 
     async function cargarVotacion(id, recienCreada = false) {
@@ -352,6 +412,7 @@
     }
 
     function vistaError(mensaje) {
+      frenarTodo();
       app.innerHTML = `<h1>Ups</h1><div class="error">${esc(mensaje)}</div>${pie()}`;
     }
 
@@ -379,8 +440,7 @@
     }
 
     function vistaVotacion(d, token, recienCreada) {
-      clearInterval(reloj);
-      clearInterval(sondeo);
+      frenarTodo();
       const nombre = d.nombre ? esc(d.nombre) : "";
       const link = linkVotacion(d.id);
       const total = d.votos ? d.votos.reduce((a, b) => a + b, 0) : 0;
@@ -434,8 +494,8 @@
         if (d.miVoto === op && d.estado === "abierta") clases.push("elegida");
         if (d.estado === "cerrada" && gana.includes(op)) clases.push("ganadora");
         return `
-          <div class="${clases.join(" ")}">
-            <div class="fila"><h2>Armazón ${op + 1}</h2>${d.miVoto === op ? `<span class="cuenta">✔ Tu voto</span>` : ""}</div>
+          <div class="${clases.join(" ")}" data-op="${op}">
+            <div class="fila"><h2><span class="puesto" data-puesto="${op}" hidden></span>Armazón ${op + 1}</h2>${d.miVoto === op ? `<span class="cuenta">✔ Tu voto</span>` : ""}</div>
             ${fotos(d, op)}
             ${mostrarResultados ? `<div class="barra"><div data-barra="${op}" style="width:${pct}%"></div></div><p class="cuenta" data-cuenta="${op}">${textoVotos(votos, pct)}</p>` : ""}
             ${puedeVotar ? `<button class="btn btn-azul" style="margin-top:.75rem" data-votar="${op}">Este le queda mejor</button>` : ""}
@@ -513,9 +573,18 @@
         ${lineaAyuda}
         ${bloqueCreadorPremio}
         <div id="msg"></div>
-        ${tarjetas}
+        <div id="opciones" ${mostrarResultados && !puedeVotar && !d.fotosBorradas ? "data-ranking" : ""}>${tarjetas}</div>
         ${bloqueSolar}
         ${bloqueCompartirResultado}
+        ${d.estado === "abierta" && d.votos ? `<div class="card centro" id="pausa" hidden><p style="margin-bottom:.6rem">Pausamos la actualización porque no hubo votos nuevos en 10 minutos.</p><button class="btn btn-borde" id="seguir">Seguir en vivo</button></div>` : ""}
+        ${d.simulacion && d.estado === "abierta" ? `
+          <div class="card">
+            <h2>🧪 Simulación (solo en la versión de prueba)</h2>
+            <p class="cuenta" style="margin:.3rem 0 .7rem">Manda 50 votos de prueba, uno cada 2 segundos, para ver el ranking moverse. No genera códigos.</p>
+            <button class="btn btn-azul" id="simular">Simular 50 votos</button>
+            <button class="btn btn-borde" id="borrarSim">Borrar votos simulados</button>
+            <p class="cuenta centro" id="simEstado" style="margin-top:.5rem"></p>
+          </div>` : ""}
         ${d.esCreador ? `<button class="btn btn-texto" id="borrar">Borrar esta votación y sus fotos</button>` : ""}
         ${pie()}`;
 
@@ -562,11 +631,36 @@
       const compartir = app.querySelector("#compartir");
       if (compartir) compartir.addEventListener("click", () => navigator.share({ title: "¿Cuál me queda mejor?", text: textoCompartir }).catch(() => {}));
 
+      const seguir = app.querySelector("#seguir");
+      if (seguir) seguir.addEventListener("click", () => cargarVotacion(d.id));
+
+      const simBtn = app.querySelector("#simular"), simBorrar = app.querySelector("#borrarSim"), simEstado = app.querySelector("#simEstado");
+      if (simBtn) simBtn.addEventListener("click", async () => {
+        simBtn.disabled = true; simBorrar.disabled = true;
+        for (let i = 1; i <= 50; i++) {
+          try {
+            const r = await api(`/${d.id}/simular`, { method: "POST", headers: { "x-token": token } });
+            pintarVotos(r.votos, d);
+            simEstado.textContent = `Voto simulado ${i} de 50`;
+          } catch (e) { simEstado.textContent = e.message; break; }
+          await new Promise((ok) => setTimeout(ok, 2000));
+        }
+        simBtn.disabled = false; simBorrar.disabled = false;
+      });
+      if (simBorrar) simBorrar.addEventListener("click", async () => {
+        try {
+          const r = await api(`/${d.id}/simular`, { method: "DELETE", headers: { "x-token": token } });
+          pintarVotos(r.votos, d);
+          simEstado.textContent = `Borramos ${r.borrados} votos simulados.`;
+        } catch (e) { simEstado.textContent = e.message; }
+      });
+
       const borrar = app.querySelector("#borrar");
       if (borrar) borrar.addEventListener("click", async () => {
         if (borrar.dataset.seguro !== "1") { borrar.dataset.seguro = "1"; borrar.textContent = "Tocá otra vez para borrar todo. No se puede deshacer y se pierde el avance del lente de sol."; return; }
         try {
           await api(`/${d.id}`, { method: "DELETE", headers: { "x-token": token } });
+          frenarTodo();
           localStorage.removeItem(claveToken(d.id));
           app.innerHTML = `<h1>Votación borrada</h1><p class="sub">Borramos la votación y todas sus fotos.</p>${pie()}`;
         } catch (e) {
@@ -574,6 +668,7 @@
         }
       });
 
+      ordenarRanking(d.votos, false);
       seguirResultados(d, token);
       if (d.estado === "abierta") {
         reloj = setInterval(() => {

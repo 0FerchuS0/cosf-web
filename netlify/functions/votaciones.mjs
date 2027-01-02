@@ -248,7 +248,7 @@ async function publicar(req, store, meta) {
   return json({ ok: true, cierra: meta.cierra });
 }
 
-async function ver(req, store, meta, url) {
+async function ver(req, store, meta, url, contexto) {
   const ahora = Date.now();
   const cerrada = Boolean(meta.cierra && ahora >= meta.cierra);
   const esCreador = await tokenValido(meta, req);
@@ -271,6 +271,7 @@ async function ver(req, store, meta, url) {
     esCreador,
   };
   respuesta.beneficio = beneficio();
+  respuesta.simulacion = esCreador && simulacionPermitida(contexto);
   if (esCreador && meta.publicada) {
     await crearPremioSiCorresponde(store, meta.id); // por si un canje se cortó antes de crearlo
     respuesta.compras = await comprasDe(store, meta.id);
@@ -284,23 +285,57 @@ async function ver(req, store, meta, url) {
   return json(respuesta);
 }
 
+async function yaVoto(store, id, votante, opciones) {
+  for (let op = 0; op < opciones; op++) {
+    if (await store.getMetadata(`v/${id}/voto/${op}/${votante}`)) return true;
+  }
+  return false;
+}
+
 async function votar(req, store, meta) {
   if (!meta.publicada) return error("La votación todavía no empezó.", 409);
   if (Date.now() >= meta.cierra) return error("La votación ya cerró.", 409);
+  if (await tokenValido(meta, req)) return error("Quien armó la votación no vota: mirá los resultados.", 403);
   let datos;
   try { datos = await req.json(); } catch { return error("Datos inválidos."); }
   const { votante } = datos;
   const opcion = Number(datos.opcion);
   if (!VOTANTE_RE.test(String(votante || ""))) return error("Votante inválido.");
   if (!(Number.isInteger(opcion) && opcion >= 0 && opcion < meta.opciones.length)) return error("Opción inválida.");
-  for (let op = 0; op < meta.opciones.length; op++) {
-    if (op !== opcion) await store.delete(`v/${meta.id}/voto/${op}/${votante}`);
-  }
-  await store.set(`v/${meta.id}/voto/${opcion}/${votante}`, "1", { metadata: { t: Date.now() } });
+  // Un voto por celular: no se cambia.
+  if (await yaVoto(store, meta.id, votante, meta.opciones.length)) return error("Ya votaste en esta votación.", 409);
+  const escrito = await store.set(`v/${meta.id}/voto/${opcion}/${votante}`, "1", { onlyIfNew: true, metadata: { t: Date.now() } });
+  if (!escrito.modified) return error("Ya votaste en esta votación.", 409);
   const votos = await contarVotos(store, meta.id, meta.opciones.length);
-  // Quien armó la votación no recibe código: su premio es el lente de sol.
-  const cupon = (await tokenValido(meta, req)) ? null : await cuponDe(store, meta.id, votante, true);
+  const cupon = await cuponDe(store, meta.id, votante, true);
   return json({ ok: true, miVoto: opcion, votos, miCupon: cuponPublico(cupon) });
+}
+
+// Simulación de votos: solo en la versión de prueba (vista previa o prueba local), nunca en producción.
+function simulacionPermitida(contexto) {
+  return CONTEXTOS_DE_PRUEBA.has(contexto) || Netlify.env.get("PERMITIR_SIMULACION") === "1";
+}
+
+async function simular(req, store, meta, contexto) {
+  if (!simulacionPermitida(contexto)) return error("Ruta no encontrada.", 404);
+  if (!(await tokenValido(meta, req))) return error("No autorizado.", 401);
+  if (req.method === "DELETE") {
+    const { blobs } = await store.list({ prefix: `v/${meta.id}/voto/` });
+    let borrados = 0;
+    for (const { key } of blobs) {
+      if (key.split("/").pop().startsWith("sim")) { await store.delete(key); borrados++; }
+    }
+    return json({ ok: true, borrados, votos: await contarVotos(store, meta.id, meta.opciones.length) });
+  }
+  if (req.method !== "POST") return error("Método no permitido.", 405);
+  if (Date.now() >= meta.cierra) return error("La votación ya cerró.", 409);
+  // Un voto simulado por pedido, con un armazón al azar (con pesos para que el ranking se mueva).
+  const pesos = meta.opciones.map((_, i) => meta.opciones.length - i + 1);
+  const total = pesos.reduce((a, b) => a + b, 0);
+  let r = (crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32) * total, op = 0;
+  while (r >= pesos[op]) { r -= pesos[op]; op++; }
+  await store.set(`v/${meta.id}/voto/${op}/sim${aleatorio(17)}`, "1", { metadata: { t: Date.now(), sim: true } });
+  return json({ ok: true, votos: await contarVotos(store, meta.id, meta.opciones.length) });
 }
 
 // Clave compartida del local (personal de COSF). Devuelve una respuesta de error o null si está bien.
@@ -422,7 +457,7 @@ export default async (req, context) => {
     if (!meta) return error("No encontramos esta votación. Puede que ya se haya borrado.", 404);
 
     if (partes.length === 1) {
-      if (req.method === "GET") return ver(req, store, meta, url);
+      if (req.method === "GET") return ver(req, store, meta, url, context?.deploy?.context);
       if (req.method === "DELETE") {
         if (!(await tokenValido(meta, req))) return error("No autorizado.", 401);
         await borrarVotacion(store, meta.id);
@@ -432,6 +467,9 @@ export default async (req, context) => {
     if (partes.length === 2 && req.method === "POST") {
       if (partes[1] === "voto") return votar(req, store, meta);
       if (partes[1] === "publicar") return publicar(req, store, meta);
+    }
+    if (partes.length === 2 && partes[1] === "simular") {
+      return simular(req, store, meta, context?.deploy?.context);
     }
     if (partes.length === 4 && partes[1] === "fotos") {
       const op = Number(partes[2]);
