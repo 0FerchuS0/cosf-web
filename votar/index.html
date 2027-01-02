@@ -310,6 +310,34 @@
 
     // ---------- Ver y votar ----------
     let reloj = null;
+    let sondeo = null;
+
+    // Resultados en vivo: cada 5 segundos, mientras la página está a la vista y la votación sigue abierta.
+    function seguirResultados(d, token) {
+      clearInterval(sondeo);
+      if (d.estado !== "abierta" || !d.votos) return;
+      sondeo = setInterval(async () => {
+        if (document.visibilityState === "hidden") return;
+        try {
+          const nuevo = await api(`/${d.id}?votante=${votanteId()}`, { headers: token ? { "x-token": token } : {} });
+          if (nuevo.estado !== "abierta" || nuevo.compras !== d.compras || Boolean(nuevo.premio) !== Boolean(d.premio)) {
+            nuevo.desfase = nuevo.ahora - Date.now();
+            vistaVotacion(nuevo, token, false);
+            return;
+          }
+          if (!nuevo.votos) return;
+          const total = nuevo.votos.reduce((a, b) => a + b, 0);
+          nuevo.votos.forEach((n, op) => {
+            const pct = total ? Math.round((n / total) * 100) : 0;
+            const barra = app.querySelector(`[data-barra="${op}"]`);
+            const cuenta = app.querySelector(`[data-cuenta="${op}"]`);
+            if (barra) barra.style.width = `${pct}%`;
+            if (cuenta) cuenta.textContent = textoVotos(n, pct);
+          });
+          d.votos = nuevo.votos;
+        } catch {}
+      }, 5000);
+    }
 
     async function cargarVotacion(id, recienCreada = false) {
       if (!/^[a-z0-9]{10}$/.test(id)) return vistaError("Este link de votación no es válido.");
@@ -343,6 +371,8 @@
         ${n > 1 ? `<div class="puntos" data-puntos="${op}">${Array.from({ length: n }, (_, i) => `<span class="${i === 0 ? "on" : ""}"></span>`).join("")}</div><p class="desliza">Deslizá para ver la otra foto</p>` : ""}`;
     }
 
+    const textoVotos = (n, pct) => `${n} ${n === 1 ? "voto" : "votos"} · ${pct}%`;
+
     function ganadores(votos) {
       const max = Math.max(...votos);
       return max === 0 ? [] : votos.map((v, i) => (v === max ? i : -1)).filter((i) => i >= 0);
@@ -350,6 +380,7 @@
 
     function vistaVotacion(d, token, recienCreada) {
       clearInterval(reloj);
+      clearInterval(sondeo);
       const nombre = d.nombre ? esc(d.nombre) : "";
       const link = linkVotacion(d.id);
       const total = d.votos ? d.votos.reduce((a, b) => a + b, 0) : 0;
@@ -392,6 +423,8 @@
       }
 
       const mostrarResultados = Boolean(d.votos);
+      // Se vota una sola vez: después de votar (o si sos quien la armó) se ven solo los resultados.
+      const puedeVotar = d.estado === "abierta" && d.miVoto === null && !d.esCreador;
       const tarjetas = d.fotosBorradas
         ? `<div class="card"><p>Las fotos de esta votación ya se borraron, como se avisó al crearla.</p></div>`
         : d.opciones.map((_, op) => {
@@ -404,8 +437,8 @@
           <div class="${clases.join(" ")}">
             <div class="fila"><h2>Armazón ${op + 1}</h2>${d.miVoto === op ? `<span class="cuenta">✔ Tu voto</span>` : ""}</div>
             ${fotos(d, op)}
-            ${mostrarResultados ? `<div class="barra"><div style="width:${pct}%"></div></div><p class="cuenta">${votos} ${votos === 1 ? "voto" : "votos"} · ${pct}%</p>` : ""}
-            ${d.estado === "abierta" ? `<button class="btn ${d.miVoto === op ? "btn-borde" : "btn-azul"}" style="margin-top:.75rem" data-votar="${op}" ${d.miVoto === op ? "disabled" : ""}>${d.miVoto === op ? "Votaste este" : d.miVoto === null ? "Este le queda mejor" : "Cambiar mi voto a este"}</button>` : ""}
+            ${mostrarResultados ? `<div class="barra"><div data-barra="${op}" style="width:${pct}%"></div></div><p class="cuenta" data-cuenta="${op}">${textoVotos(votos, pct)}</p>` : ""}
+            ${puedeVotar ? `<button class="btn btn-azul" style="margin-top:.75rem" data-votar="${op}">Este le queda mejor</button>` : ""}
           </div>`;
       }).join("");
 
@@ -421,7 +454,7 @@
         <a class="btn btn-borde" href="${waLink(`¡Gracias por votar! Ganó el armazón ${gana.map((g) => g + 1).join(" y ")} 🎉 Mirá el resultado: ${link}`)}" target="_blank" rel="noopener" style="margin-bottom:1rem">Contar el resultado en el grupo</a>` : "";
 
       const avisoVoto = d.miVoto !== null && d.estado === "abierta" && !d.esCreador
-        ? `<div class="ok">¡Gracias por votar! Podés cambiar tu voto hasta que cierre.</div>` : "";
+        ? `<div class="ok">¡Gracias por votar! Los resultados se actualizan solos hasta que cierre.</div>` : "";
 
       const b = d.beneficio || {};
       const cupon = d.miCupon;
@@ -541,6 +574,7 @@
         }
       });
 
+      seguirResultados(d, token);
       if (d.estado === "abierta") {
         reloj = setInterval(() => {
           const r = tiempoRestante(d);
