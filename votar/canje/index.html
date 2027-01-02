@@ -25,6 +25,8 @@
     .estado { font-size: 1.3rem; font-weight: 800; margin-bottom: .4rem; }
     .valido { color: var(--green); } .usado, .vencido, .error { color: var(--red); }
     .dato { color: var(--gray); }
+    .enlace { background: none; border: 0; padding: 0; color: var(--blue); font: inherit; text-decoration: underline; cursor: pointer; }
+    [hidden] { display: none !important; }
     a { color: var(--blue); }
     .pestanas { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
     .pestana { min-height: 46px; border: 2px solid var(--blue); background: #fff; color: var(--blue); border-radius: 10px; font-weight: 700; font-size: 1rem; font-family: inherit; cursor: pointer; }
@@ -43,8 +45,12 @@
   <main>
     <h1>Página del local</h1>
     <div class="card">
-      <label for="clave">Clave del local</label>
-      <input type="password" id="clave" autocomplete="off" />
+      <div id="bloqueClave">
+        <label for="clave">Clave del local</label>
+        <input type="password" id="clave" autocomplete="off" />
+        <p class="dato" style="margin-top:.3rem">Se pide una sola vez: queda guardada en este celular.</p>
+      </div>
+      <p id="claveGuardada" class="dato" hidden>🔒 Clave guardada en este celular · <button type="button" class="enlace" id="cambiarClave">Cambiar</button></p>
       <div class="pestanas">
         <button class="pestana activa" id="tabCodigo">Validar código</button>
         <button class="pestana" id="tabPanel">Votaciones</button>
@@ -69,7 +75,16 @@
     const clave = document.getElementById("clave");
     const codigo = document.getElementById("codigo");
     const res = document.getElementById("resultado");
+    const bloqueClave = document.getElementById("bloqueClave"), claveGuardada = document.getElementById("claveGuardada");
+    function verClave() {
+      const guardada = Boolean(localStorage.getItem("cosf-canje-clave"));
+      bloqueClave.hidden = guardada; claveGuardada.hidden = !guardada;
+    }
+    const guardarClave = () => { localStorage.setItem("cosf-canje-clave", clave.value); verClave(); };
+    const olvidarClave = () => { localStorage.removeItem("cosf-canje-clave"); clave.value = ""; verClave(); };
     clave.value = localStorage.getItem("cosf-canje-clave") || "";
+    verClave();
+    document.getElementById("cambiarClave").addEventListener("click", () => { olvidarClave(); clave.focus(); });
     const fecha = (t) => new Date(t).toLocaleDateString("es-PY", { timeZone: "America/Asuncion", day: "numeric", month: "long", year: "numeric" });
     const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -82,8 +97,9 @@
       });
       let d = {};
       try { d = await r.json(); } catch {}
+      if (r.status === 401) olvidarClave();
+      else if (r.ok || (r.status < 500 && d.error)) guardarClave(); // la clave se revisa antes que el código: 404 o 409 ya la confirman
       if (!r.ok) throw new Error(d.error || "No se pudo conectar.");
-      if (r.status !== 401) localStorage.setItem("cosf-canje-clave", clave.value);
       return d;
     }
 
@@ -139,8 +155,9 @@
         const r = await fetch("/api/panel", { headers: { "x-clave": clave.value } });
         let d = {};
         try { d = await r.json(); } catch {}
+        if (r.status === 401) olvidarClave();
         if (!r.ok) throw new Error(d.error || "No se pudo conectar.");
-        localStorage.setItem("cosf-canje-clave", clave.value);
+        guardarClave();
         if (!d.votaciones.length) { panelEl.innerHTML = `<div class="card"><p>Todavía no hay votaciones.</p></div>`; return; }
         panelEl.innerHTML = d.votaciones.map((v) => {
           const total = v.votos.reduce((a, b) => a + b, 0);

@@ -175,9 +175,10 @@ const CODIGO_DE_PRUEBA = "prueba-cosf";
 async function crear(req, store, contexto) {
   let datos;
   try { datos = await req.json(); } catch { return error("Datos inválidos."); }
-  const codigoReal = Netlify.env.get("VOTACION_CODIGO") || (CONTEXTOS_DE_PRUEBA.has(contexto) ? CODIGO_DE_PRUEBA : "");
-  if (!codigoReal) return error("La creación de votaciones todavía no está habilitada.", 503);
-  if (!iguales(String(datos.codigo || ""), codigoReal)) {
+  // En las vistas previas también vale el código de prueba, aunque la variable esté cargada para todos los contextos.
+  const validos = [Netlify.env.get("VOTACION_CODIGO"), CONTEXTOS_DE_PRUEBA.has(contexto) ? CODIGO_DE_PRUEBA : ""].filter(Boolean);
+  if (!validos.length) return error("La creación de votaciones todavía no está habilitada.", 503);
+  if (!validos.some((v) => iguales(String(datos.codigo || ""), v))) {
     return error("Este link no sirve para crear votaciones. Escaneá el QR del mostrador.", 403);
   }
   const opciones = Array.isArray(datos.opciones) ? datos.opciones : [];
@@ -342,9 +343,9 @@ async function simular(req, store, meta, contexto) {
 
 // Clave compartida del local (personal de COSF). Devuelve una respuesta de error o null si está bien.
 function revisarClave(req, contexto) {
-  const claveReal = Netlify.env.get("CANJE_CLAVE") || (CONTEXTOS_DE_PRUEBA.has(contexto) ? CLAVE_CANJE_DE_PRUEBA : "");
-  if (!claveReal) return error("La página del local todavía no está habilitada.", 503);
-  if (!iguales(req.headers.get("x-clave") || "", claveReal)) return error("Clave del local incorrecta.", 401);
+  const validas = [Netlify.env.get("CANJE_CLAVE"), CONTEXTOS_DE_PRUEBA.has(contexto) ? CLAVE_CANJE_DE_PRUEBA : ""].filter(Boolean);
+  if (!validas.length) return error("La página del local todavía no está habilitada.", 503);
+  if (!validas.some((v) => iguales(req.headers.get("x-clave") || "", v))) return error("Clave del local incorrecta.", 401);
   return null;
 }
 
