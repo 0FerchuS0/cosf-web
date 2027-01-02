@@ -73,7 +73,7 @@
     .opcion.elegida { border: 3px solid var(--green-wa); }
     .opcion.ganadora { border: 3px solid #d4a017; }
     .barra { height: 12px; background: var(--gray-100); border-radius: 6px; overflow: hidden; margin: .35rem 0 .2rem; }
-    .barra div { height: 100%; background: var(--blue); border-radius: 6px; transition: width .4s ease; }
+    .barra div { height: 100%; background: var(--blue); border-radius: 6px; transition: width .9s cubic-bezier(.22,1,.36,1); }
     .cuenta { font-size: .95rem; color: var(--gray-600); }
     .reloj { display: inline-block; background: var(--blue-light); color: var(--blue-dark); font-weight: 700; border-radius: 999px; padding: .3rem .8rem; font-size: .95rem; margin-bottom: 1rem; }
     .link { word-break: break-all; background: var(--gray-100); border-radius: 10px; padding: .7rem .8rem; font-size: .95rem; margin-bottom: .75rem; }
@@ -91,7 +91,25 @@
     .destapar { width: 100%; min-height: 120px; border: 2px dashed #d4a017; border-radius: 12px; background: repeating-linear-gradient(45deg, #f5d76e, #f5d76e 12px, #f0c93a 12px, #f0c93a 24px); color: #5a4300; font-size: 1.15rem; font-weight: 800; cursor: pointer; font-family: inherit; }
     .codigo { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 2rem; font-weight: 800; letter-spacing: .18em; text-align: center; color: var(--blue-dark); background: #fff; border: 2px solid var(--blue); border-radius: 12px; padding: .6rem; margin: .6rem 0; animation: aparece .45s ease; }
     @keyframes aparece { from { transform: scale(.6) rotate(-4deg); opacity: 0; } to { transform: none; opacity: 1; } }
-    @media (prefers-reduced-motion: reduce) { .codigo { animation: none; } }
+    /* Festejos: todo se apaga si el celular pide reducir movimiento. */
+    .codigo.da-vuelta { animation: daVuelta .6s cubic-bezier(.22,1,.36,1); box-shadow: 0 0 0 0 rgba(212,160,23,.6); }
+    @keyframes daVuelta { 0% { transform: perspective(600px) rotateX(-90deg); opacity: 0; } 60% { transform: perspective(600px) rotateX(12deg); opacity: 1; box-shadow: 0 0 24px 6px rgba(212,160,23,.55); } 100% { transform: none; box-shadow: 0 0 0 0 rgba(212,160,23,0); } }
+    .destapar.gira { animation: gira .28s ease-in forwards; }
+    @keyframes gira { to { transform: perspective(600px) rotateX(90deg); opacity: .4; } }
+    .salta { animation: salta .55s cubic-bezier(.34,1.56,.64,1); }
+    @keyframes salta { 0% { transform: scale(1); } 35% { transform: scale(1.04) translateY(-6px); } 100% { transform: none; } }
+    .sube { position: relative; overflow: hidden; }
+    .sube::after { content: ""; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 30%, rgba(255,255,255,.75) 50%, transparent 70%); transform: translateX(-100%); animation: brillo .9s ease .3s; pointer-events: none; }
+    @keyframes brillo { to { transform: translateX(100%); } }
+    #compartirVoto:not(:disabled):not(.hecho) { animation: late 2.4s ease-in-out 6; }
+    @keyframes late { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.04); } }
+    .aviso-flotante { position: fixed; left: 50%; top: 18%; transform: translate(-50%, -10px) scale(.9); background: var(--blue-dark); color: #fff; font-weight: 800; font-size: 1.15rem; padding: .7rem 1.2rem; border-radius: 999px; box-shadow: 0 8px 24px rgba(0,0,0,.25); z-index: 60; opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; }
+    .aviso-flotante.ver { opacity: 1; transform: translate(-50%, 0) scale(1); }
+    .confeti { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 55; }
+    @media (prefers-reduced-motion: reduce) {
+      .codigo, .codigo.da-vuelta, .destapar.gira, .salta, #compartirVoto:not(:disabled):not(.hecho) { animation: none; }
+      .sube::after { display: none; } .barra div { transition: none; } .aviso-flotante { transition: none; }
+    }
     .condiciones { background: #fff; border: 1px solid #e5d29a; border-radius: 10px; padding: .7rem .8rem; margin: .6rem 0 .9rem; font-size: .92rem; }
     .condiciones ul { margin: .35rem 0 0 1.1rem; }
     .condiciones li { margin-bottom: .3rem; }
@@ -217,6 +235,57 @@
       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
       const file = new File([bytes], "mi-voto-cosf.jpg", { type: "image/jpeg" });
       return { file, url, conFoto: Boolean(foto) };
+    }
+
+    // Festejos livianos, sin librerías: confeti en un canvas que se borra solo y un aviso flotante.
+    const sinMovimiento = () => Boolean(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
+    let festejo = null; // qué festejar en el próximo dibujo de la votación
+    function confeti(origen, cantidad = 70) {
+      if (sinMovimiento()) return;
+      const c = document.createElement("canvas");
+      c.className = "confeti";
+      const dpr = Math.min(2, window.devicePixelRatio || 1), W = innerWidth, H = innerHeight;
+      c.width = W * dpr; c.height = H * dpr;
+      const ctx = c.getContext && c.getContext("2d");
+      if (!ctx) return;
+      document.body.appendChild(c);
+      ctx.scale(dpr, dpr);
+      let x0 = W / 2, y0 = H * 0.35;
+      if (origen && origen.getBoundingClientRect) {
+        const r = origen.getBoundingClientRect();
+        if (r.bottom > 0 && r.top < H) { x0 = r.left + r.width / 2; y0 = Math.max(40, r.top + Math.min(r.height / 2, 80)); }
+      }
+      const colores = ["#1B4F9C", "#C0392B", "#d4a017", "#5b8def", "#f5c542"];
+      const p = Array.from({ length: Math.min(cantidad, 120) }, () => {
+        const a = (-90 + (Math.random() - 0.5) * 120) * Math.PI / 180, v = 6 + Math.random() * 8;
+        return { x: x0, y: y0, vx: Math.cos(a) * v, vy: Math.sin(a) * v, w: 6 + Math.random() * 6, h: 4 + Math.random() * 5,
+          r: Math.random() * 6.28, vr: (Math.random() - 0.5) * 0.4, c: colores[(Math.random() * colores.length) | 0] };
+      });
+      const inicio = performance.now();
+      let previo = inicio;
+      (function cuadro(t) {
+        const pasado = t - inicio, k = Math.min(2, Math.max(0.5, (t - previo) / 16.7)) || 1;
+        previo = t;
+        ctx.clearRect(0, 0, W, H);
+        ctx.globalAlpha = pasado > 1100 ? Math.max(0, 1 - (pasado - 1100) / 500) : 1;
+        for (const q of p) {
+          q.vx *= 0.985; q.vy = q.vy * 0.985 + 0.32 * k; q.x += q.vx * k; q.y += q.vy * k; q.r += q.vr * k;
+          ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(q.r); ctx.fillStyle = q.c; ctx.fillRect(-q.w / 2, -q.h / 2, q.w, q.h); ctx.restore();
+        }
+        if (pasado < 1600) requestAnimationFrame(cuadro); else c.remove();
+      })(inicio);
+    }
+    function avisoFlotante(texto) {
+      const a = document.createElement("div");
+      a.className = "aviso-flotante"; a.setAttribute("role", "status");
+      document.body.appendChild(a);
+      requestAnimationFrame(() => { a.textContent = texto; a.classList.add("ver"); });
+      setTimeout(() => a.classList.remove("ver"), 1700);
+      setTimeout(() => a.remove(), 2100);
+    }
+    function saltar(el) {
+      if (!el || sinMovimiento()) return;
+      el.classList.remove("salta"); void el.offsetWidth; el.classList.add("salta");
     }
 
     function votanteId() {
@@ -464,6 +533,7 @@
       orden.forEach((t) => {
         const dy = antes.get(t) - t.getBoundingClientRect().top;
         if (!dy) return;
+        if (dy > 0) { t.classList.remove("sube"); void t.offsetWidth; t.classList.add("sube"); setTimeout(() => t.classList.remove("sube"), 1400); }
         t.style.transition = "none";
         t.style.transform = `translateY(${dy}px)`;
         requestAnimationFrame(() => {
@@ -503,6 +573,7 @@
 
     function vistaError(mensaje) {
       frenarTodo();
+      festejo = null;
       app.innerHTML = `<h1>Ups</h1><div class="error">${esc(mensaje)}</div>${pie()}`;
     }
 
@@ -587,7 +658,7 @@
           <div class="${clases.join(" ")}" data-op="${op}">
             <div class="fila"><h2><span class="puesto" data-puesto="${op}" hidden></span>Armazón ${op + 1}</h2>${d.miVoto === op ? `<span class="cuenta">✔ Tu voto</span>` : ""}</div>
             ${fotos(d, op)}
-            ${mostrarResultados ? `<div class="barra"><div data-barra="${op}" style="width:${pct}%"></div></div><p class="cuenta" data-cuenta="${op}">${textoVotos(votos, pct)}</p>` : ""}
+            ${mostrarResultados ? `<div class="barra"><div data-barra="${op}" data-pct="${pct}" style="width:0%"></div></div><p class="cuenta" data-cuenta="${op}">${textoVotos(votos, pct)}</p>` : ""}
             ${puedeVotar ? `<button class="btn btn-azul" style="margin-top:.75rem" data-votar="${op}">Este le queda mejor</button>` : ""}
           </div>`;
       }).join("");
@@ -655,14 +726,14 @@
       const meta5 = b.comprasParaPremio, premioTxt = b.premioCreador;
       const compras = d.compras || 0;
       const bloqueCreadorPremio = d.esCreador && meta5 && premioTxt ? `
-        <div class="card premio">
+        <div class="card premio" id="premioCreador">
           <h2>🕶️ Ganate ${esc(premioTxt)}</h2>
           ${d.premio ? `
             <p style="margin:.4rem 0">¡Lo lograste! ${meta5} amigos compraron con su código. Mostrá este código en el local para retirar tu premio.</p>
             <div class="codigo">${esc(d.premio.codigo)}</div>
             <p class="cuenta">${d.premio.usado ? "Ya retiraste tu premio. ¡Gracias!" : `Retiralo hasta el ${esc(fechaLarga(d.premio.vence))}.`}</p>` : `
             <p style="margin:.4rem 0">Cada amigo que vota recibe un código de descuento. Si ${meta5} de ellos compran lentes en COSF con su código, te regalamos ${esc(premioTxt)}.</p>
-            <div class="barra"><div style="width:${Math.min(100, Math.round((compras / meta5) * 100))}%"></div></div>
+            <div class="barra"><div data-pct="${Math.min(100, Math.round((compras / meta5) * 100))}" style="width:0%"></div></div>
             <p class="cuenta">${compras} de ${meta5} compras</p>`}
         </div>` : "";
 
@@ -701,6 +772,8 @@
         app.querySelectorAll("[data-votar]").forEach((x) => (x.disabled = true));
         try {
           await api(`/${d.id}/voto`, { method: "POST", headers: { "content-type": "application/json", ...(token ? { "x-token": token } : {}) }, body: JSON.stringify({ votante: votanteId(), opcion: Number(b.dataset.votar) }) });
+          clearInterval(sondeo);
+          festejo = { tipo: "voto", op: Number(b.dataset.votar) };
           await cargarVotacion(d.id);
           const p = document.getElementById("premio");
           if (p && p.scrollIntoView) p.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -712,10 +785,18 @@
 
       const destapar = app.querySelector("#destapar");
       if (destapar) destapar.addEventListener("click", () => {
+        if (destapar.dataset.abriendo) return;
+        destapar.dataset.abriendo = "1";
         localStorage.setItem(`cosf-cupon-visto-${cupon.codigo}`, "1");
-        vistaVotacion(d, token, false);
-        const p = document.getElementById("premio");
-        if (p && p.scrollIntoView) p.scrollIntoView({ behavior: "smooth", block: "center" });
+        const mostrarCodigo = () => {
+          festejo = { tipo: "codigo" };
+          vistaVotacion(d, token, false);
+          const p = document.getElementById("premio");
+          if (p && p.scrollIntoView) p.scrollIntoView({ behavior: "smooth", block: "center" });
+        };
+        if (sinMovimiento()) return mostrarCodigo();
+        destapar.classList.add("gira");
+        setTimeout(mostrarCodigo, 280);
       });
 
       const copiar = app.querySelector("#copiar");
@@ -757,10 +838,16 @@
           estadoVoto.textContent = "";
           const archivos = lista ? [lista.file] : [];
           if (archivos.length && navigator.canShare && navigator.canShare({ files: archivos })) {
-            try { await navigator.share({ files: archivos, text: textoVoto }); estadoVoto.textContent = "¡Listo! Acordate de mencionar a @cosf_cde en Instagram."; return; }
+            try {
+              await navigator.share({ files: archivos, text: textoVoto });
+              estadoVoto.textContent = "¡Listo! Acordate de mencionar a @cosf_cde en Instagram.";
+              btnVoto.classList.add("hecho"); confeti(btnVoto, 45);
+              return;
+            }
             catch (e) { if (e && e.name === "AbortError") return; }
           }
           await descargar();
+          btnVoto.classList.add("hecho");
         });
       }
 
@@ -802,6 +889,28 @@
       });
 
       ordenarRanking(d.votos, false);
+      // Las barras arrancan vacías y se llenan hasta su valor.
+      const barras = app.querySelectorAll(".barra [data-pct]");
+      requestAnimationFrame(() => requestAnimationFrame(() => barras.forEach((x) => {
+        if (x.style.width === "0%") x.style.width = `${x.dataset.pct}%`;
+      })));
+      const f = festejo; festejo = null;
+      if (f && f.tipo === "voto") {
+        saltar(app.querySelector(`#opciones [data-op="${f.op}"]`));
+        confeti(null, 80);
+        avisoFlotante("¡Voto contado! 🎉");
+      } else if (f && f.tipo === "codigo") {
+        const cod = app.querySelector("#premio .codigo");
+        if (cod && !sinMovimiento()) cod.classList.add("da-vuelta");
+        confeti(cod, 50);
+      }
+      if (d.esCreador && d.premio && localStorage.getItem(`cosf-premio-festejado-${d.id}`) !== "1") {
+        localStorage.setItem(`cosf-premio-festejado-${d.id}`, "1");
+        saltar(app.querySelector("#premioCreador"));
+        confeti(app.querySelector("#premioCreador"), 120);
+        setTimeout(() => confeti(null, 80), 450);
+        avisoFlotante("¡Ganaste tu lente de sol! 🕶️");
+      }
       seguirResultados(d, token);
       if (d.estado === "abierta") {
         reloj = setInterval(() => {
