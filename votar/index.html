@@ -93,6 +93,8 @@
     .puesto.p1 { background: #d4a017; } .puesto.p2 { background: #8d99a6; } .puesto.p3 { background: #b87333; }
     .opcion.r1 { border: 3px solid #d4a017; } .opcion.r2 { border: 3px solid #8d99a6; } .opcion.r3 { border: 3px solid #b87333; }
     .oculto { display: none !important; }
+    [hidden] { display: none !important; }
+    #opciones { display: flex; flex-direction: column; }
     .centro { text-align: center; }
     .grande { font-size: 3rem; line-height: 1; margin-bottom: .5rem; }
   </style>
@@ -368,8 +370,9 @@
           chip.textContent = `${puesto}°`;
         }
         if (hayVotos && puesto <= 3) t.classList.add(`r${puesto}`);
-        cont.appendChild(t);
       });
+      // Se ordena con CSS (order) para no mover las tarjetas en la página: así el carrusel no vuelve a la foto 1.
+      orden.forEach((t, i) => { t.style.order = String(i); });
       if (!animar || (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches)) return;
       orden.forEach((t) => {
         const dy = antes.get(t) - t.getBoundingClientRect().top;

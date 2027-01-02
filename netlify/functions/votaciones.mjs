@@ -302,10 +302,12 @@ async function votar(req, store, meta) {
   const opcion = Number(datos.opcion);
   if (!VOTANTE_RE.test(String(votante || ""))) return error("Votante inválido.");
   if (!(Number.isInteger(opcion) && opcion >= 0 && opcion < meta.opciones.length)) return error("Opción inválida.");
-  // Un voto por celular: no se cambia.
+  // Un voto por celular: no se cambia. La marca por votante se escribe primero y solo si es nueva,
+  // así dos pedidos a la vez del mismo celular no cuentan dos votos.
   if (await yaVoto(store, meta.id, votante, meta.opciones.length)) return error("Ya votaste en esta votación.", 409);
-  const escrito = await store.set(`v/${meta.id}/voto/${opcion}/${votante}`, "1", { onlyIfNew: true, metadata: { t: Date.now() } });
-  if (!escrito.modified) return error("Ya votaste en esta votación.", 409);
+  const marca = await store.set(`v/${meta.id}/votante/${votante}`, String(opcion), { onlyIfNew: true });
+  if (!marca.modified) return error("Ya votaste en esta votación.", 409);
+  await store.set(`v/${meta.id}/voto/${opcion}/${votante}`, "1", { metadata: { t: Date.now() } });
   const votos = await contarVotos(store, meta.id, meta.opciones.length);
   const cupon = await cuponDe(store, meta.id, votante, true);
   return json({ ok: true, miVoto: opcion, votos, miCupon: cuponPublico(cupon) });
@@ -323,17 +325,17 @@ async function simular(req, store, meta, contexto) {
     const { blobs } = await store.list({ prefix: `v/${meta.id}/voto/` });
     let borrados = 0;
     for (const { key } of blobs) {
-      if (key.split("/").pop().startsWith("sim")) { await store.delete(key); borrados++; }
+      if (!key.split("/").pop().startsWith("sim")) continue;
+      const info = await store.getMetadata(key);
+      if (info?.metadata?.sim) { await store.delete(key); borrados++; }
     }
     return json({ ok: true, borrados, votos: await contarVotos(store, meta.id, meta.opciones.length) });
   }
   if (req.method !== "POST") return error("Método no permitido.", 405);
+  if (!meta.publicada) return error("La votación todavía no empezó.", 409);
   if (Date.now() >= meta.cierra) return error("La votación ya cerró.", 409);
-  // Un voto simulado por pedido, con un armazón al azar (con pesos para que el ranking se mueva).
-  const pesos = meta.opciones.map((_, i) => meta.opciones.length - i + 1);
-  const total = pesos.reduce((a, b) => a + b, 0);
-  let r = (crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32) * total, op = 0;
-  while (r >= pesos[op]) { r -= pesos[op]; op++; }
+  // Un voto simulado por pedido, a un armazón al azar (parejo, para que el ranking cambie de lugar).
+  const op = crypto.getRandomValues(new Uint32Array(1))[0] % meta.opciones.length;
   await store.set(`v/${meta.id}/voto/${op}/sim${aleatorio(17)}`, "1", { metadata: { t: Date.now(), sim: true } });
   return json({ ok: true, votos: await contarVotos(store, meta.id, meta.opciones.length) });
 }
